@@ -1,7 +1,7 @@
 # OpportunityRadar — Technical Specification & AI Agent Build Guide
 
 > **Handoff Document for ILMUCode (AI Coding Agent)**
-> Read this entire specification before writing code. Implement **strictly one milestone at a time (M0 → M7)**. At the end of every milestone, run lint, typecheck, and unit tests, verify all acceptance criteria, and wait for human confirmation before starting the next milestone.
+> Read this entire specification before writing code. Implement **strictly one milestone at a time (M0 → M8)**. At the end of every milestone, run lint, typecheck, and unit tests, verify all acceptance criteria, and wait for human confirmation before starting the next milestone.
 
 ---
 
@@ -16,13 +16,14 @@ A **WhatsApp-first + Mobile PWA Web App** that turns any forwarded campus poster
 2. **Instant Class-Timetable Clash Check** (e.g., `✅ Free Sat 2–6pm` or `⚠️ Clashes with Thu 2–4pm Lab` in `Asia/Kuala_Lumpur` UTC+8).
 3. **Structured Closing Deadline + 1-Tap Google Calendar / `.ics` Reminder** (plus optional free T-24h / T-6h Email nudges).
 4. **Clean Mobile Triage Dashboard** (`Save` vs `Pass`, manual `Edit Date` override, and **1-Tap Copyable Student Info Chips** for `Name`, `Matric No`, `Email`, `Faculty`, `Phone` to fill Google Forms fast on mobile).
+5. **Optional Google Calendar Sync** (opt-in OAuth — login is NEVER compulsory): import the class timetable from GCal, cross-check events against live busy/free periods, and 1-tap "Add to Calendar" with a conflict confirmation popup ("⚠️ Clashes — continue anyway?").
 
 ### Strict Non-Goals (Do NOT Build These)
 - ❌ No scraping behind university SSO / Google Forms / Linktree / LinkedIn login walls.
 - ❌ No AI essay / "Why do you want to join?" paragraph generator.
 - ❌ No unofficial WhatsApp QR libraries (`whatsapp-web.js`, `baileys`) — official Meta Cloud API only.
 - ❌ No paid WhatsApp proactive Utility Templates (>24h reminders are handled via 1-tap Google Calendar / `.ics` + free Email cron).
-- ❌ No heavy username/password authentication wall (use magic token URLs `/u/[dashboardToken]` from WhatsApp + open `/demo` sandbox for hackathon judges).
+- ❌ No heavy username/password authentication wall (use magic token URLs `/u/[dashboardToken]` from WhatsApp + open `/demo` sandbox for hackathon judges). Google OAuth is an OPTIONAL enhancement, never a gate — all core features must work without any login.
 
 ---
 
@@ -111,6 +112,12 @@ create table if not exists public.users (
   phone_display text,
   year_of_study text,
   email_reminders_enabled boolean not null default true,
+
+  -- Optional Google Calendar sync (Milestone 6). Null/never-connected by default.
+  google_calendar_connected boolean not null default false,
+  google_refresh_token_encrypted text,  -- AES-256-GCM encrypted refresh token (key: GOOGLE_TOKEN_ENCRYPTION_KEY)
+  google_calendar_id text,              -- usually 'primary'; stored after successful connect
+
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -273,6 +280,18 @@ export const TimetableExtractionSchema = z.object({
        🌐 Dashboard: <APP_URL>/u/<dashboard_token>
        ```
 
+### 4.6 Google Calendar Integration (`src/lib/google-calendar.ts`) — Milestone 6
+Optional, opt-in only. Users without a Google connection never see any of this; all core flows (WhatsApp forward, `/demo`, `/u/[token]` magic link) stay login-free.
+- **OAuth 2.0 (installed-app style web flow):**
+  - `GET /api/auth/google/start` (requires `?token=<dashboard_token>`): redirects to Google's consent screen with `scope=https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly`, `access_type=offline`, `prompt=consent` (so a refresh token is always issued), and `state` bound to the dashboard token + a random nonce.
+  - `GET /api/auth/google/callback`: validates `state`, exchanges the code at `https://oauth2.googleapis.com/token` with `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` / `GOOGLE_OAUTH_REDIRECT_URI`, AES-256-GCM encrypts the refresh token with `GOOGLE_TOKEN_ENCRYPTION_KEY`, and saves `google_calendar_connected = true` + `google_calendar_id` on the user row. Redirect back to `/u/[token]?gcal=connected`.
+  - `POST /api/auth/google/disconnect`: deletes stored tokens and flips the flag.
+- **Access token management:** lazily exchange the refresh token for a short-lived access token (cache in-memory per server instance); on `401 invalid_grant` auto-disconnect the user and surface "reconnect" UI.
+- **Timetable import (`POST /api/calendar/sync-timetable`):** fetch events from the user's primary calendar over the current semester window, keep only recurring events (those with `recurrence` RRULEs) and events whose title matches common course patterns, convert to `timetable_slots` (day_of_week from the RRULE `BYDAY`, start/end times in MY time), and return a preview list the user confirms before replacing their slots (same confirm flow as screenshot parsing).
+- **Live busy/free clash check (`getBusyIntervals`):** `GET https://www.googleapis.com/calendar/v3/calendars/{id}/events?timeMin&timeMax&singleEvents=true` for the event window; merge results with the weekly `timetable_slots` check. Conflict payload distinguishes `{ type: 'slot' }` (weekly class) vs `{ type: 'calendar_event' }` (one-off commitment like a meeting or make-up class).
+- **Conflict popup + 1-tap write (`POST /api/calendar/add-event`):** when a clash is detected, the dashboard card shows `"⚠️ Clashes with <X> — Continue anyway?"`. Confirming calls the API to insert the event (or T-24h deadline reminder) into the user's GCal via `POST .../events` with `sendUpdates=none`. If no conflict, "Add to Calendar" inserts directly with no popup.
+- **Free tier:** Google Calendar API is free; quota (1M queries/day default) is far beyond hackathon needs. Requires `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `GOOGLE_TOKEN_ENCRYPTION_KEY` env vars (see Section 5).
+
 ---
 
 ## 5. Environment Variables (`.env.example`)
@@ -301,6 +320,12 @@ WHATSAPP_APP_SECRET=your-meta-app-secret
 RESEND_API_KEY=re_xxxxxxxxx
 REMINDER_FROM_EMAIL=OpportunityRadar <onboarding@resend.dev>
 CRON_SECRET=choose-any-random-cron-secret
+
+# Optional Google Calendar Sync (Milestone 6, Google Cloud OAuth client — free)
+GOOGLE_OAUTH_CLIENT_ID=your-oauth-client-id.apps.googleusercontent.com
+GOOGLE_OAUTH_CLIENT_SECRET=your-oauth-client-secret
+GOOGLE_OAUTH_REDIRECT_URI=http://localhost:3000/api/auth/google/callback
+GOOGLE_TOKEN_ENCRYPTION_KEY=64-hex-chars-random-32-bytes
 ```
 
 ---
@@ -317,6 +342,11 @@ Do these manual setup steps once (ILMUCode cannot click web dashboards for you):
    - Under **WhatsApp → API Setup**, copy `Phone number ID` and add up to **5 real phone numbers** (yourself + 1–4 uni friends) under "Manage phone number list" (verify via WhatsApp OTP).
    - Under **Business Settings → System Users**, create an Admin System User → generate a **permanent token** with `whatsapp_business_messaging` + `whatsapp_business_management` permissions (so it doesn't expire in 24h).
    - Under **WhatsApp → Configuration**, set Webhook URL to `https://<your-vercel-domain>/api/webhook/whatsapp`, Verify Token to your `WHATSAPP_VERIFY_TOKEN`, and subscribe to the **`messages`** webhook field.
+6. **Google Cloud OAuth Client (only needed for Milestone 6 — optional):**
+   - Go to `console.cloud.google.com` → create a project → **APIs & Services → Library** → enable **Google Calendar API**.
+   - **OAuth consent screen:** External → add app name, support email; add the `.../auth/calendar.events` and `.../auth/calendar.readonly` scopes; while in **Testing** mode, add yourself (and test users) under **Test users**.
+   - **Credentials → Create OAuth client ID → Web application:** add `https://<your-vercel-domain>/api/auth/google/callback` (and `http://localhost:3000/api/auth/google/callback` for local dev) as Authorized Redirect URIs → copy Client ID/Secret into env vars.
+   - Generate `GOOGLE_TOKEN_ENCRYPTION_KEY` locally: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 ---
 
@@ -427,7 +457,23 @@ Do these manual setup steps once (ILMUCode cannot click web dashboards for you):
 
 ---
 
-### Milestone 6 — Real-User Stress Testing & Bug-Fix Pass (Days 4–6)
+### Milestone 6 — Optional Google Calendar Sync (OAuth, Timetable Import, Conflict Popup)
+**Goal:** Opt-in deep calendar integration for connected users; login remains 100% optional everywhere else.
+- **Steps:**
+  1. Add `google_calendar_connected`, `google_refresh_token_encrypted`, `google_calendar_id` columns (see Section 3 schema) via a migration SQL file `supabase/migrations/001_google_calendar.sql`.
+  2. Implement `src/lib/google-calendar.ts`: OAuth URL builder, code→token exchange, AES-256-GCM token encryption/decryption (`GOOGLE_TOKEN_ENCRYPTION_KEY`), access-token refresh with in-memory cache, `getBusyIntervals(calendarId, timeMin, timeMax)`, and `insertCalendarEvent(event)`.
+  3. Add routes: `GET /api/auth/google/start`, `GET /api/auth/google/callback`, `POST /api/auth/google/disconnect`, `POST /api/calendar/sync-timetable`, `POST /api/calendar/add-event`.
+  4. Extend `src/lib/clash.ts` with `checkClashAgainstBusy(event, weeklySlots, busyIntervals)` that merges weekly-slot conflicts with one-off calendar events (typed conflict payloads: `slot` vs `calendar_event`).
+  5. UI on `/u/[token]`: "Connect Google Calendar" button (Tab 2), "Sync timetable from Google Calendar" with preview/confirm, and per-card "Add to Calendar" that either inserts directly (no clash) or shows the `"⚠️ Clashes — Continue anyway?"` confirmation popup before inserting.
+- **Tests:**
+  - `src/lib/__tests__/google-calendar.test.ts`: OAuth URL shape (scopes, offline access, state), token encryption round-trip, RRULE → `timetable_slots` conversion (BYDAY mapping, MY timezone), busy-interval merging into clash results, and conflict-popup decision logic (clash → confirm required; free → insert directly).
+  - Mock all Google HTTP calls — no network in unit tests.
+- **Manual Verification:** Connect a real Gmail with a few recurring class events → verify timetable preview import, a clash popup on a clashing poster, and the event appearing in Google Calendar.
+- **GitHub Checkpoint:** PR `feat(m6-google-calendar)` → green CI.
+
+---
+
+### Milestone 7 — Real-User Stress Testing & Bug-Fix Pass (Days 4–6)
 **Goal:** Onboard 1–3 real Malaysian uni friends, capture real incoming posters, and harden every edge case discovered in the wild.
 - **Checklist:**
   - [ ] Whitelist real friend's phone on Meta Developer Test Number.
@@ -438,7 +484,7 @@ Do these manual setup steps once (ILMUCode cannot click web dashboards for you):
 
 ---
 
-### Milestone 7 — Demo Polish & Submission Proof (Day 7)
+### Milestone 8 — Demo Polish & Submission Proof (Day 7)
 **Goal:** Clean UX polish and undeniable proof for hackathon judges.
 - **Checklist:**
   - [ ] Add a clean `"Try Sample Malaysian Poster"` 1-click button on `/` so judges without a poster handy can test the live pipeline in 5 seconds.
