@@ -1,0 +1,271 @@
+"use client";
+
+import { UploadCloud } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+
+import type { TimetableSlotRow } from "@/types/database";
+
+const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const NEW_SLOT_TEMPLATE = {
+  course_code: "",
+  course_name: "",
+  day_of_week: 1,
+  start_time: "09:00",
+  end_time: "11:00",
+  venue: "",
+};
+
+interface NewSlot {
+  course_code: string;
+  course_name: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  venue: string;
+}
+
+/**
+ * Tab 2 — Timetable (spec M3): upload a timetable screenshot → review
+ * extracted blocks → manual add/delete slot tweaks → save (replaces all).
+ */
+export function TimetableTab({
+  token,
+  slots: initialSlots,
+  onSlotsSaved,
+}: {
+  token: string;
+  slots: TimetableSlotRow[];
+  onSlotsSaved: (slots: TimetableSlotRow[]) => void;
+}) {
+  const [slots, setSlots] = useState<TimetableSlotRow[]>(initialSlots);
+  const [newSlot, setNewSlot] = useState<NewSlot>({ ...NEW_SLOT_TEMPLATE });
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const uploadScreenshot = useCallback(
+    async (file: File) => {
+      setUploading(true);
+      setError(null);
+      setMessage(null);
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const response = await fetch("/api/timetable/parse", {
+          method: "POST",
+          body: formData,
+        });
+        const data = (await response.json()) as {
+          slots?: { course_code: string; course_name: string | null; day_of_week: number; start_time: string; end_time: string; venue: string | null }[];
+          error?: string;
+        };
+        if (!response.ok || !data.slots) {
+          throw new Error(data.error ?? "Timetable parsing failed");
+        }
+        // Screenshot parse auto-saves the extracted slots (server replaces).
+        setSlots(data.slots as TimetableSlotRow[]);
+        onSlotsSaved(data.slots as TimetableSlotRow[]);
+        setMessage(`Extracted ${data.slots.length} class slots from screenshot.`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Timetable parsing failed");
+      } finally {
+        setUploading(false);
+      }
+    },
+    [onSlotsSaved],
+  );
+
+  async function saveSlots(next: TimetableSlotRow[]) {
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/timetable/${token}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slots: next.map((slot) => ({
+            course_code: slot.course_code,
+            course_name: slot.course_name,
+            day_of_week: slot.day_of_week,
+            start_time: slot.start_time.slice(0, 5),
+            end_time: slot.end_time.slice(0, 5),
+            venue: slot.venue,
+          })),
+        }),
+      });
+      const data = (await response.json()) as { slots?: TimetableSlotRow[]; error?: string };
+      if (!response.ok || !data.slots) {
+        throw new Error(data.error ?? "Failed to save timetable");
+      }
+      setSlots(data.slots);
+      onSlotsSaved(data.slots);
+      setMessage("Timetable saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save timetable");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function addManualSlot() {
+    if (!newSlot.course_code.trim()) {
+      setError("Course code is required");
+      return;
+    }
+    const optimistic: TimetableSlotRow = {
+      id: `temp-${Date.now()}`,
+      user_id: "",
+      course_code: newSlot.course_code.trim().toUpperCase(),
+      course_name: newSlot.course_name.trim() || null,
+      day_of_week: newSlot.day_of_week,
+      start_time: `${newSlot.start_time}:00`,
+      end_time: `${newSlot.end_time}:00`,
+      venue: newSlot.venue.trim() || null,
+      created_at: "",
+    };
+    void saveSlots([...slots, optimistic]);
+    setNewSlot({ ...NEW_SLOT_TEMPLATE });
+  }
+
+  function deleteSlot(id: string) {
+    void saveSlots(slots.filter((slot) => slot.id !== id));
+  }
+
+  const sorted = [...slots].sort(
+    (a, b) => a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time),
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Screenshot upload */}
+      <button
+        onClick={() => fileRef.current?.click()}
+        disabled={uploading}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5 text-sm font-semibold text-slate-700 active:bg-slate-50 disabled:opacity-60"
+      >
+        <UploadCloud className="h-5 w-5 text-sky-600" aria-hidden />
+        {uploading ? "Reading timetable screenshot…" : "Upload timetable screenshot"}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void uploadScreenshot(file);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Manual add row */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <h3 className="text-sm font-bold text-slate-800">Add class manually</h3>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <input
+            value={newSlot.course_code}
+            onChange={(e) => setNewSlot({ ...newSlot, course_code: e.target.value })}
+            placeholder="Course code (e.g. WIA2007)"
+            className="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <select
+            value={newSlot.day_of_week}
+            onChange={(e) =>
+              setNewSlot({ ...newSlot, day_of_week: Number(e.target.value) })
+            }
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            aria-label="Day of week"
+          >
+            {DAY_NAMES.slice(1).map((name, index) => (
+              <option key={name} value={index + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <input
+            value={newSlot.venue}
+            onChange={(e) => setNewSlot({ ...newSlot, venue: e.target.value })}
+            placeholder="Venue (optional)"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="time"
+            value={newSlot.start_time}
+            onChange={(e) => setNewSlot({ ...newSlot, start_time: e.target.value })}
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            aria-label="Start time"
+          />
+          <input
+            type="time"
+            value={newSlot.end_time}
+            onChange={(e) => setNewSlot({ ...newSlot, end_time: e.target.value })}
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            aria-label="End time"
+          />
+        </div>
+        <button
+          onClick={addManualSlot}
+          disabled={saving}
+          className="mt-3 w-full rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-bold text-white active:bg-sky-700 disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "Add Slot"}
+        </button>
+      </div>
+
+      {message && (
+        <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>
+      )}
+      {error && (
+        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      {/* Slot list */}
+      <div className="space-y-2">
+        {sorted.length === 0 ? (
+          <p className="rounded-2xl bg-white p-4 text-center text-sm text-slate-500">
+            No classes yet — upload a screenshot or add slots manually.
+          </p>
+        ) : (
+          sorted.map((slot) => (
+            <div
+              key={slot.id}
+              className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-xs font-bold text-sky-800">
+                  {DAY_NAMES[slot.day_of_week]}
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-800">
+                    {slot.course_code}
+                    {slot.course_name ? (
+                      <span className="ml-1 font-normal text-slate-500">
+                        {slot.course_name}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}
+                    {slot.venue ? ` · ${slot.venue}` : ""}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => deleteSlot(slot.id)}
+                aria-label={`Delete ${slot.course_code}`}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+              >
+                <span aria-hidden className="text-lg leading-none">×</span>
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
