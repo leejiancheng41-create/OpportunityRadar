@@ -10,15 +10,16 @@ import type { PosterRow, TimetableSlotRow, UserRow } from "@/types/database";
 
 type Tab = "radar" | "timetable" | "profile";
 
-const TABS: { key: Tab; label: string; emoji: string }[] = [
-  { key: "radar", label: "Radar", emoji: "📡" },
-  { key: "timetable", label: "Timetable", emoji: "🗓️" },
-  { key: "profile", label: "Profile", emoji: "👤" },
+const TABS: { key: Tab; label: string; icon: string }[] = [
+  { key: "radar", label: "Radar", icon: "M19.9 12.6a8 8 0 1 0-15.8 0M12 12l4.5-3.7" },
+  { key: "timetable", label: "Timetable", icon: "M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" },
+  { key: "profile", label: "Profile", icon: "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
 ];
 
 /**
- * Client shell for /u/[token]: bottom-tab mobile navigation across
- * Radar Feed, Timetable, and Quick-Copy Profile (spec M3).
+ * Client shell for /u/[token]: bottom-tab mobile navigation (≤5 tabs, fixed
+ * nav with body padding compensation, 44px+ targets) across Radar Feed,
+ * Timetable, and Quick-Copy Profile (spec M3).
  */
 export function DashboardClient({
   token,
@@ -39,14 +40,16 @@ export function DashboardClient({
   const firstName = user.full_name?.split(" ")[0];
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-20 pt-6">
-      <header className="mb-4 flex items-center gap-2">
-        <Radar className="h-6 w-6 text-sky-600" aria-hidden />
+    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-24 pt-6">
+      <header className="mb-5 flex items-center gap-3">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary">
+          <Radar className="h-5 w-5 text-primary-foreground" aria-hidden />
+        </span>
         <div>
-          <h1 className="text-lg font-bold leading-tight">
+          <h1 className="text-lg font-extrabold leading-tight text-foreground">
             {firstName ? `Hey, ${firstName}!` : "Your Radar"}
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-muted-foreground">
             {posters.length} poster{posters.length === 1 ? "" : "s"} tracked
           </p>
         </div>
@@ -67,23 +70,33 @@ export function DashboardClient({
         {tab === "profile" && <ProfileTab user={user} onUserSaved={setUser} />}
       </main>
 
-      {/* Bottom tab bar — thumb-reachable mobile nav */}
+      {/* Bottom tab bar — SVG icons (no emoji), active tint + label */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-md border-t border-slate-200 bg-white"
+        className="fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-md border-t border-border-token bg-card"
         aria-label="Dashboard tabs"
       >
-        {TABS.map(({ key, label, emoji }) => (
+        {TABS.map(({ key, label, icon }) => (
           <button
             key={key}
+            type="button"
             onClick={() => setTab(key)}
             aria-current={tab === key}
-            className={`flex flex-1 flex-col items-center gap-0.5 py-2.5 text-xs font-semibold ${
-              tab === key ? "text-sky-600" : "text-slate-400"
+            className={`flex min-h-[56px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors duration-fast ${
+              tab === key ? "text-primary" : "text-muted-foreground"
             }`}
           >
-            <span aria-hidden className="text-lg leading-none">
-              {emoji}
-            </span>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+              aria-hidden
+            >
+              <path d={icon} />
+            </svg>
             {label}
           </button>
         ))}

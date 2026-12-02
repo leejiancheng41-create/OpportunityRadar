@@ -18,9 +18,9 @@ import { countdownTo, formatMyDateTime } from "@/lib/format";
 import type { PosterRow } from "@/types/database";
 
 /**
- * Structured analysis card for a poster (spec M3): clash badge, 1-tap QR
- * link, deadline countdown, GCal + .ics buttons. Used by the judge demo
- * and the radar feed.
+ * Structured analysis card (spec M3) — design system: flat white card on
+ * teal-tinted background, 1-tap action grid, 150ms transitions, min 44px
+ * touch targets.
  */
 export function PosterAnalysisCard({
   poster,
@@ -42,25 +42,27 @@ export function PosterAnalysisCard({
   const countdown = countdownTo(poster.registration_deadline, now);
   const countdownClass =
     countdown.urgency === "closed"
-      ? "text-slate-500"
+      ? "text-muted-foreground"
       : countdown.urgency === "soon"
-        ? "text-red-600 font-semibold"
-        : "text-slate-700";
+        ? "text-destructive font-semibold"
+        : "text-foreground";
 
   return (
-    <article className="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <article className="w-full rounded-2xl border border-border-token bg-card p-4 text-card-foreground">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-base font-bold leading-snug">{poster.title}</h3>
         <CategoryChip category={poster.category} />
       </div>
 
       {poster.organizer && (
-        <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
           <Building2 className="h-3.5 w-3.5" aria-hidden /> {poster.organizer}
         </p>
       )}
 
-      <p className="mt-2 text-sm text-slate-600">{poster.summary}</p>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        {poster.summary}
+      </p>
 
       <div className="mt-3">
         <ClashBadge status={poster.clash_status} conflicts={poster.clash_details} />
@@ -68,13 +70,13 @@ export function PosterAnalysisCard({
 
       <dl className="mt-3 space-y-1.5 text-sm">
         <div className="flex gap-2">
-          <dt className="flex w-20 shrink-0 items-center gap-1 text-slate-500">
+          <dt className="flex w-20 shrink-0 items-center gap-1.5 text-muted-foreground">
             <Clock className="h-3.5 w-3.5" aria-hidden /> Event
           </dt>
-          <dd className="text-slate-800">{formatMyDateTime(poster.event_start)}</dd>
+          <dd className="text-foreground">{formatMyDateTime(poster.event_start)}</dd>
         </div>
         <div className="flex gap-2">
-          <dt className="flex w-20 shrink-0 items-center gap-1 text-slate-500">
+          <dt className="flex w-20 shrink-0 items-center gap-1.5 text-muted-foreground">
             <Clock className="h-3.5 w-3.5" aria-hidden /> Closes
           </dt>
           <dd className={countdownClass}>
@@ -86,29 +88,29 @@ export function PosterAnalysisCard({
         </div>
         {poster.venue && (
           <div className="flex gap-2">
-            <dt className="flex w-20 shrink-0 items-center gap-1 text-slate-500">
+            <dt className="flex w-20 shrink-0 items-center gap-1.5 text-muted-foreground">
               <MapPin className="h-3.5 w-3.5" aria-hidden /> Venue
             </dt>
-            <dd className="text-slate-800">{poster.venue}</dd>
+            <dd className="text-foreground">{poster.venue}</dd>
           </div>
         )}
         {poster.fee_or_pay && (
           <div className="flex gap-2">
-            <dt className="flex w-20 shrink-0 items-center gap-1 text-slate-500">
+            <dt className="flex w-20 shrink-0 items-center gap-1.5 text-muted-foreground">
               <Wallet className="h-3.5 w-3.5" aria-hidden /> Fee
             </dt>
-            <dd className="text-slate-800">{poster.fee_or_pay}</dd>
+            <dd className="text-foreground">{poster.fee_or_pay}</dd>
           </div>
         )}
       </dl>
 
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {poster.primary_action_url ? (
           <a
             href={poster.primary_action_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white active:bg-sky-700"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors duration-fast hover:bg-secondary active:bg-secondary"
           >
             {poster.decoded_qr_url ? (
               <QrCode className="h-4 w-4" aria-hidden />
@@ -118,7 +120,7 @@ export function PosterAnalysisCard({
             {poster.decoded_qr_url ? "Open QR Link" : "Open Link"}
           </a>
         ) : (
-          <span className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-sm text-slate-400">
+          <span className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-muted px-3 text-sm text-muted-foreground">
             No QR / link found
           </span>
         )}
@@ -128,12 +130,12 @@ export function PosterAnalysisCard({
             href={gcalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 active:bg-slate-100"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-token bg-card px-3 text-sm font-semibold text-foreground transition-colors duration-fast hover:bg-primary-soft active:bg-primary-soft"
           >
             <CalendarPlus className="h-4 w-4" aria-hidden /> Add to Calendar
           </a>
         ) : (
-          <span className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-sm text-slate-400">
+          <span className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-muted px-3 text-sm text-muted-foreground">
             No date to remind
           </span>
         )}
@@ -141,7 +143,7 @@ export function PosterAnalysisCard({
         {poster.id && (
           <a
             href={`/api/posters/${poster.id}/ics`}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 active:bg-slate-100 sm:col-span-2"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-token bg-card px-3 text-sm font-semibold text-foreground transition-colors duration-fast hover:bg-primary-soft active:bg-primary-soft sm:col-span-2"
             download
           >
             <Download className="h-4 w-4" aria-hidden /> Download .ics
@@ -157,16 +159,16 @@ export function PosterAnalysisCard({
 function CategoryChip({ category }: { category: PosterRow["category"] }) {
   if (category === "other") return null;
   const styles: Record<string, string> = {
-    hackathon: "bg-violet-100 text-violet-800",
-    gig: "bg-rose-100 text-rose-800",
-    scholarship: "bg-emerald-100 text-emerald-800",
-    workshop: "bg-sky-100 text-sky-800",
-    competition: "bg-amber-100 text-amber-800",
-    internship: "bg-indigo-100 text-indigo-800",
+    hackathon: "bg-primary-soft text-teal-900",
+    gig: "bg-orange-100 text-orange-900",
+    scholarship: "bg-emerald-100 text-emerald-900",
+    workshop: "bg-sky-100 text-sky-900",
+    competition: "bg-amber-100 text-amber-900",
+    internship: "bg-indigo-100 text-indigo-900",
   };
   return (
     <span
-      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${styles[category] ?? "bg-slate-100 text-slate-600"}`}
+      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${styles[category] ?? "bg-muted text-muted-foreground"}`}
     >
       {category}
     </span>

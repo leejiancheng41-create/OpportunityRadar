@@ -28,6 +28,7 @@ interface NewSlot {
 /**
  * Tab 2 — Timetable (spec M3): upload a timetable screenshot → review
  * extracted blocks → manual add/delete slot tweaks → save (replaces all).
+ * Flat cards, 44px targets, persistent inline errors.
  */
 export function TimetableTab({
   token,
@@ -59,18 +60,24 @@ export function TimetableTab({
           body: formData,
         });
         const data = (await response.json()) as {
-          slots?: { course_code: string; course_name: string | null; day_of_week: number; start_time: string; end_time: string; venue: string | null }[];
+          slots?: {
+            course_code: string;
+            course_name: string | null;
+            day_of_week: number;
+            start_time: string;
+            end_time: string;
+            venue: string | null;
+          }[];
           error?: string;
         };
         if (!response.ok || !data.slots) {
-          throw new Error(data.error ?? "Timetable parsing failed");
+          throw new Error(data.error ?? "Timetable parsing failed.");
         }
-        // Screenshot parse auto-saves the extracted slots (server replaces).
         setSlots(data.slots as TimetableSlotRow[]);
         onSlotsSaved(data.slots as TimetableSlotRow[]);
         setMessage(`Extracted ${data.slots.length} class slots from screenshot.`);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Timetable parsing failed");
+        setError(err instanceof Error ? err.message : "Timetable parsing failed.");
       } finally {
         setUploading(false);
       }
@@ -96,15 +103,18 @@ export function TimetableTab({
           })),
         }),
       });
-      const data = (await response.json()) as { slots?: TimetableSlotRow[]; error?: string };
+      const data = (await response.json()) as {
+        slots?: TimetableSlotRow[];
+        error?: string;
+      };
       if (!response.ok || !data.slots) {
-        throw new Error(data.error ?? "Failed to save timetable");
+        throw new Error(data.error ?? "Failed to save timetable.");
       }
       setSlots(data.slots);
       onSlotsSaved(data.slots);
       setMessage("Timetable saved.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save timetable");
+      setError(err instanceof Error ? err.message : "Failed to save timetable.");
     } finally {
       setSaving(false);
     }
@@ -112,7 +122,7 @@ export function TimetableTab({
 
   function addManualSlot() {
     if (!newSlot.course_code.trim()) {
-      setError("Course code is required");
+      setError("Course code is required.");
       return;
     }
     const optimistic: TimetableSlotRow = {
@@ -140,13 +150,13 @@ export function TimetableTab({
 
   return (
     <div className="space-y-4">
-      {/* Screenshot upload */}
       <button
+        type="button"
         onClick={() => fileRef.current?.click()}
         disabled={uploading}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-5 text-sm font-semibold text-slate-700 active:bg-slate-50 disabled:opacity-60"
+        className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border-token bg-card text-sm font-semibold text-foreground transition-colors duration-fast hover:bg-primary-soft active:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <UploadCloud className="h-5 w-5 text-sky-600" aria-hidden />
+        <UploadCloud className="h-5 w-5 text-primary" aria-hidden />
         {uploading ? "Reading timetable screenshot…" : "Upload timetable screenshot"}
       </button>
       <input
@@ -161,23 +171,23 @@ export function TimetableTab({
         }}
       />
 
-      {/* Manual add row */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
-        <h3 className="text-sm font-bold text-slate-800">Add class manually</h3>
+      <div className="rounded-2xl border border-border-token bg-card p-4">
+        <h3 className="text-sm font-bold text-foreground">Add class manually</h3>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <input
             value={newSlot.course_code}
             onChange={(e) => setNewSlot({ ...newSlot, course_code: e.target.value })}
             placeholder="Course code (e.g. WIA2007)"
-            className="col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            aria-label="Course code"
+            className="col-span-2 min-h-[44px] rounded-xl border border-border-token bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground/70"
           />
           <select
             value={newSlot.day_of_week}
             onChange={(e) =>
               setNewSlot({ ...newSlot, day_of_week: Number(e.target.value) })
             }
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
             aria-label="Day of week"
+            className="min-h-[44px] rounded-xl border border-border-token bg-card px-3 text-sm text-foreground"
           >
             {DAY_NAMES.slice(1).map((name, index) => (
               <option key={name} value={index + 1}>
@@ -189,78 +199,91 @@ export function TimetableTab({
             value={newSlot.venue}
             onChange={(e) => setNewSlot({ ...newSlot, venue: e.target.value })}
             placeholder="Venue (optional)"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            aria-label="Venue"
+            className="min-h-[44px] rounded-xl border border-border-token bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground/70"
           />
           <input
             type="time"
             value={newSlot.start_time}
             onChange={(e) => setNewSlot({ ...newSlot, start_time: e.target.value })}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
             aria-label="Start time"
+            className="min-h-[44px] rounded-xl border border-border-token bg-card px-3 text-sm text-foreground"
           />
           <input
             type="time"
             value={newSlot.end_time}
             onChange={(e) => setNewSlot({ ...newSlot, end_time: e.target.value })}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
             aria-label="End time"
+            className="min-h-[44px] rounded-xl border border-border-token bg-card px-3 text-sm text-foreground"
           />
         </div>
         <button
+          type="button"
           onClick={addManualSlot}
           disabled={saving}
-          className="mt-3 w-full rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-bold text-white active:bg-sky-700 disabled:opacity-50"
+          className="mt-3 min-h-[44px] w-full cursor-pointer rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-colors duration-fast hover:bg-secondary active:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving ? "Saving…" : "Add Slot"}
         </button>
       </div>
 
       {message && (
-        <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>
+        <p className="rounded-xl bg-primary-soft p-3 text-sm text-teal-900">{message}</p>
       )}
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-          {error}
+        <p
+          role="alert"
+          className="flex items-start justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-destructive"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+            className="shrink-0 cursor-pointer font-bold"
+          >
+            ×
+          </button>
         </p>
       )}
 
-      {/* Slot list */}
       <div className="space-y-2">
         {sorted.length === 0 ? (
-          <p className="rounded-2xl bg-white p-4 text-center text-sm text-slate-500">
+          <p className="rounded-2xl bg-card p-6 text-center text-sm text-muted-foreground">
             No classes yet — upload a screenshot or add slots manually.
           </p>
         ) : (
           sorted.map((slot) => (
             <div
               key={slot.id}
-              className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3"
+              className="flex items-center justify-between rounded-2xl border border-border-token bg-card p-3"
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-xs font-bold text-sky-800">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-xs font-bold text-teal-900">
                   {DAY_NAMES[slot.day_of_week]}
                 </span>
                 <div>
-                  <p className="text-sm font-bold text-slate-800">
+                  <p className="text-sm font-bold text-foreground">
                     {slot.course_code}
                     {slot.course_name ? (
-                      <span className="ml-1 font-normal text-slate-500">
+                      <span className="ml-1 font-normal text-muted-foreground">
                         {slot.course_name}
                       </span>
                     ) : null}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     {slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}
                     {slot.venue ? ` · ${slot.venue}` : ""}
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => deleteSlot(slot.id)}
                 aria-label={`Delete ${slot.course_code}`}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-lg leading-none text-muted-foreground transition-colors duration-fast hover:bg-red-50 hover:text-destructive active:bg-red-50"
               >
-                <span aria-hidden className="text-lg leading-none">×</span>
+                <span aria-hidden>×</span>
               </button>
             </div>
           ))

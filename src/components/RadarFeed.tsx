@@ -19,8 +19,9 @@ const FILTERS: { key: Filter; label: string }[] = [
 ];
 
 /**
- * Tab 1 — Radar Feed (spec M3): deadline-sorted cards with triage pills,
- * binary triage buttons, edit-date modal, and copy chips per card.
+ * Tab 1 — Radar Feed (spec M3): deadline-sorted cards with triage pills.
+ * Design system: sticky segmented filter, 44px triage buttons with 8px
+ * gaps, aria-pressed state, accent action color reserved for primary CTAs.
  */
 export function RadarFeed({
   token,
@@ -41,7 +42,10 @@ export function RadarFeed({
 
   const visible = posters.filter((poster) => poster.triage_status === filter);
   const counts = Object.fromEntries(
-    FILTERS.map(({ key }) => [key, posters.filter((p) => p.triage_status === key).length]),
+    FILTERS.map(({ key }) => [
+      key,
+      posters.filter((p) => p.triage_status === key).length,
+    ]),
   ) as Record<Filter, number>;
 
   async function patchPoster(id: string, body: Record<string, unknown>) {
@@ -55,7 +59,7 @@ export function RadarFeed({
       });
       const data = (await response.json()) as { poster?: PosterRow; error?: string };
       if (!response.ok || !data.poster) {
-        throw new Error(data.error ?? "Update failed");
+        throw new Error(data.error ?? "Update failed.");
       }
       const updated = data.poster;
       const next = posters.map((poster) => (poster.id === id ? updated : poster));
@@ -63,7 +67,7 @@ export function RadarFeed({
       onPostersChanged(next);
       return updated;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Update failed");
+      setError(err instanceof Error ? err.message : "Update failed.");
       return null;
     } finally {
       setSavingId(null);
@@ -78,17 +82,18 @@ export function RadarFeed({
 
   return (
     <div className="space-y-4">
-      {/* Filter pills */}
-      <div className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-slate-50 px-4 py-2">
+      {/* Sticky filter pills (non-critical, dismissible via switching) */}
+      <div className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background/95 px-4 py-2 backdrop-blur">
         {FILTERS.map(({ key, label }) => (
           <button
             key={key}
+            type="button"
             onClick={() => setFilter(key)}
             aria-pressed={filter === key}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+            className={`shrink-0 cursor-pointer rounded-full px-3.5 py-2 text-sm font-semibold transition-colors duration-fast ${
               filter === key
-                ? "bg-sky-600 text-white"
-                : "border border-slate-300 bg-white text-slate-600"
+                ? "bg-primary text-primary-foreground"
+                : "border border-border-token bg-card text-muted-foreground hover:bg-primary-soft"
             }`}
           >
             {label} ({counts[key]})
@@ -97,15 +102,26 @@ export function RadarFeed({
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-          {error}
+        <p
+          role="alert"
+          className="flex items-start justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-destructive"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+            className="shrink-0 cursor-pointer font-bold"
+          >
+            ×
+          </button>
         </p>
       )}
 
       {visible.length === 0 ? (
-        <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">
-          Nothing in {filter}. Forward a poster on WhatsApp or upload one on the
-          demo page to populate your radar.
+        <p className="rounded-2xl bg-card p-6 text-center text-sm leading-relaxed text-muted-foreground">
+          Nothing in {filter}. Forward a poster on WhatsApp or upload one on
+          the demo page to populate your radar.
         </p>
       ) : (
         visible.map((poster) => {
@@ -124,53 +140,55 @@ export function RadarFeed({
               poster={poster}
               footer={
                 <div>
-                  {/* Triage buttons */}
-                  <div className="mt-3 grid grid-cols-3 gap-2">
+                  <div className="mt-4 grid grid-cols-3 gap-2">
                     <button
+                      type="button"
                       onClick={() => patchPoster(poster.id, { triage_status: "saved" })}
                       disabled={isBusy}
                       aria-pressed={poster.triage_status === "saved"}
-                      className={`rounded-xl px-2 py-2 text-sm font-bold active:opacity-80 disabled:opacity-50 ${
+                      className={`min-h-[44px] cursor-pointer rounded-xl px-2 text-sm font-bold transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50 ${
                         poster.triage_status === "saved"
-                          ? "bg-emerald-600 text-white"
-                          : "border border-emerald-300 text-emerald-700"
+                          ? "bg-primary text-primary-foreground"
+                          : "border border-primary text-primary hover:bg-primary-soft"
                       }`}
                     >
                       Save
                     </button>
                     <button
+                      type="button"
                       onClick={() =>
                         patchPoster(poster.id, { triage_status: "registered" })
                       }
                       disabled={isBusy}
                       aria-pressed={poster.triage_status === "registered"}
-                      className={`rounded-xl px-2 py-2 text-sm font-bold active:opacity-80 disabled:opacity-50 ${
+                      className={`min-h-[44px] cursor-pointer rounded-xl px-2 text-sm font-bold transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50 ${
                         poster.triage_status === "registered"
-                          ? "bg-violet-600 text-white"
-                          : "border border-violet-300 text-violet-700"
+                          ? "bg-accent text-accent-foreground"
+                          : "border border-accent text-accent hover:bg-orange-50"
                       }`}
                     >
                       Registered
                     </button>
                     <button
+                      type="button"
                       onClick={() => patchPoster(poster.id, { triage_status: "passed" })}
                       disabled={isBusy}
                       aria-pressed={poster.triage_status === "passed"}
-                      className={`rounded-xl px-2 py-2 text-sm font-bold active:opacity-80 disabled:opacity-50 ${
+                      className={`min-h-[44px] cursor-pointer rounded-xl px-2 text-sm font-bold transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50 ${
                         poster.triage_status === "passed"
-                          ? "bg-slate-500 text-white"
-                          : "border border-slate-300 text-slate-600"
+                          ? "bg-muted text-muted-foreground"
+                          : "border border-border-token text-muted-foreground hover:bg-muted"
                       }`}
                     >
                       Pass
                     </button>
                   </div>
 
-                  {/* Secondary actions */}
                   <div className="mt-2 flex gap-2">
                     <button
+                      type="button"
                       onClick={() => setEditing(poster)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100"
+                      className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-token bg-card px-3 text-xs font-semibold text-foreground transition-colors duration-fast hover:bg-primary-soft active:bg-primary-soft"
                     >
                       <PencilLine className="h-3.5 w-3.5" aria-hidden /> Edit Date
                     </button>
@@ -179,7 +197,7 @@ export function RadarFeed({
                         href={gcalUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100"
+                        className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-token bg-card px-3 text-xs font-semibold text-foreground transition-colors duration-fast hover:bg-primary-soft active:bg-primary-soft"
                       >
                         <CalendarPlus className="h-3.5 w-3.5" aria-hidden /> Set Alert
                       </a>

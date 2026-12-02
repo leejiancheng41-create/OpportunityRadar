@@ -12,9 +12,9 @@ interface AnalyzeResponse {
 }
 
 /**
- * Public landing + instant judge demo (spec M3 step 2): tap-to-upload or
- * drag/drop any campus poster → live analysis card, no login needed.
- * Supports Web Share Target params (?title=&text=&url=) from Android shares.
+ * Public landing + instant judge demo (spec M3 step 2). Design system:
+ * flat teal surface, tap-first upload zone (drag is a bonus, tap is the
+ * accessible default), persistent inline errors, 44px+ buttons.
  */
 export default function HomePage() {
   const [file, setFile] = useState<File | null>(null);
@@ -29,7 +29,7 @@ export default function HomePage() {
   const pickFile = useCallback((picked: File | null) => {
     if (!picked) return;
     if (!picked.type.startsWith("image/")) {
-      setError("Please choose an image file (poster screenshot works best)");
+      setError("Please choose an image file — a poster screenshot works best.");
       return;
     }
     setError(null);
@@ -54,7 +54,7 @@ export default function HomePage() {
       });
       const data = (await response.json()) as AnalyzeResponse;
       if (!response.ok || !data.poster) {
-        throw new Error(data.error ?? "Analysis failed — please try again");
+        throw new Error(data.error ?? "Analysis failed — please try again.");
       }
       setPoster(data.poster);
     } catch (err) {
@@ -65,19 +65,21 @@ export default function HomePage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-12 pt-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-12 pt-10">
       <header className="text-center">
-        <h1 className="flex items-center justify-center gap-2 text-2xl font-bold tracking-tight">
-          <Radar className="h-7 w-7 text-sky-600" aria-hidden />
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary">
+          <Radar className="h-7 w-7 text-primary-foreground" aria-hidden />
+        </span>
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-foreground">
           OpportunityRadar
         </h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
           Forward any campus poster. Get the registration link, class clash
           check, and deadline reminder — in seconds.
         </p>
       </header>
 
-      {/* Upload zone */}
+      {/* Upload zone — tap is primary, drag-drop is an enhancement */}
       <div
         role="button"
         tabIndex={0}
@@ -96,10 +98,10 @@ export default function HomePage() {
           setDragging(false);
           pickFile(e.dataTransfer.files?.[0] ?? null);
         }}
-        className={`mt-6 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
+        className={`mt-8 flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors duration-fast ${
           dragging
-            ? "border-sky-500 bg-sky-50"
-            : "border-slate-300 bg-white hover:border-sky-400"
+            ? "border-primary bg-primary-soft"
+            : "border-border-token bg-card hover:bg-primary-soft"
         }`}
       >
         {previewUrl ? (
@@ -107,16 +109,18 @@ export default function HomePage() {
           <img
             src={previewUrl}
             alt="Selected poster preview"
-            className="max-h-64 w-auto rounded-lg shadow"
+            className="max-h-56 w-auto rounded-xl"
           />
         ) : (
           <>
-            <UploadCloud className="h-10 w-10 text-sky-600" aria-hidden />
-            <p className="text-sm font-semibold text-slate-700">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft">
+              <UploadCloud className="h-6 w-6 text-primary" aria-hidden />
+            </span>
+            <p className="text-sm font-semibold text-foreground">
               Tap to upload a poster
             </p>
-            <p className="text-xs text-slate-500">
-              PNG / JPG screenshot of any campus poster
+            <p className="text-xs text-muted-foreground">
+              PNG or JPG screenshot of any campus poster
             </p>
           </>
         )}
@@ -129,21 +133,25 @@ export default function HomePage() {
         />
       </div>
 
-      <label className="mt-4 block text-sm font-medium text-slate-700">
-        Caption <span className="font-normal text-slate-400">(optional)</span>
+      <label
+        htmlFor="caption"
+        className="mt-5 block text-sm font-semibold text-foreground"
+      >
+        Caption <span className="font-normal text-muted-foreground">(optional)</span>
       </label>
       <textarea
+        id="caption"
         value={caption}
         onChange={(e) => setCaption(e.target.value)}
         rows={2}
         placeholder="e.g. forwarded caption or 'deadline extended to Friday!'"
-        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+        className="mt-1.5 w-full rounded-xl border border-border-token bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70"
       />
 
       <button
         onClick={analyze}
         disabled={!file || loading}
-        className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-sm font-bold text-white transition-colors active:bg-sky-700 disabled:opacity-50"
+        className="mt-5 inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-accent-foreground transition-colors duration-fast hover:opacity-90 active:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {loading ? (
           <>
@@ -155,22 +163,41 @@ export default function HomePage() {
         )}
       </button>
 
+      {/* Persistent inline error (kept until resolved, per UX feedback rules) */}
       {error && (
-        <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">
-          {error}
+        <p
+          role="alert"
+          className="mt-4 flex items-start justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-destructive"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+            className="shrink-0 cursor-pointer font-bold"
+          >
+            ×
+          </button>
+        </p>
+      )}
+
+      {loading && (
+        <p aria-live="polite" className="mt-4 text-center text-xs text-muted-foreground">
+          Decoding the QR, reading the poster, and checking your timetable —
+          usually about 5 seconds.
         </p>
       )}
 
       {poster && (
-        <section className="mt-6" aria-label="Analysis result">
+        <section className="mt-6 animate-fade-in" aria-label="Analysis result">
           <PosterAnalysisCard poster={poster} />
-          <p className="mt-3 text-center text-xs text-slate-400">
+          <p className="mt-3 text-center text-xs text-muted-foreground">
             Demo analysis — sign up via WhatsApp to save &amp; track this poster.
           </p>
         </section>
       )}
 
-      <footer className="mt-auto pt-10 text-center text-xs text-slate-400">
+      <footer className="mt-auto pt-10 text-center text-xs text-muted-foreground">
         Built for Malaysian uni students · Asia/Kuala_Lumpur
       </footer>
     </main>

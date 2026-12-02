@@ -4,8 +4,8 @@
   "description": "Turn any forwarded campus poster into a clash-checked, deadline-tracked opportunity.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#F0FDFA",
+  "theme_color": "#0D9488",
   "orientation": "portrait",
   "icons": [
     {
