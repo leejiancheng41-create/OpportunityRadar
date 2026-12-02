@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockGenerateContent = vi.fn();
+
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class {
+    models = { generateContent: mockGenerateContent };
+    constructor(_opts: unknown) {}
+  },
+}));
+
+import {
+  extractPosterFromImageOrText,
+  extractTimetableFromImage,
+  PosterExtractionSchema,
+  TimetableExtractionSchema,
+} from "@/lib/ai";
+
+function geminiJsonResponse(payload: unknown) {
+  return { text: JSON.stringify(payload) };
+}
+
+const NOW = "2026-12-02T10:00:00+08:00";
+
+beforeEach(() => {
+  mockGenerateContent.mockReset();
+  process.env.GEMINI_API_KEY = "test-key";
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete process.env.GEMINI_API_KEY;
+});
+
+describe("PosterExtractionSchema", () => {
+  it("accepts a valid extraction with nulls", () => {
+    const parsed = PosterExtractionSchema.parse({
+      title: "UM Tech Jam",
+      category: "hackathon",
+      organizer: null,
+      summary: "A 24h hackathon.",
+      event_start_iso: null,
+      event_end_iso: null,
+      registration_deadline_iso: null,
+      venue: null,
+      fee_or_pay: null,
+      eligibility_notes: null,
+      extracted_url: null,
+    });
+    expect(parsed.title).toBe("UM Tech Jam");
+  });
+
+  it("rejects an unknown category", () => {
+    expect(() =>
+      PosterExtractionSchema.parse({
+        title: "x",
+        category: "bootcamp",
+        summary: "",
+      }),
+    ).toThrow();
+  });
+});
+
+describe("extractPosterFromImageOrText", () => {
+  it("parses Gemini JSON and applies the +2h default end time", async () => {
+    mockGenerateContent.mockResolvedValue(
+      geminiJsonResponse({
+        title: "Crew Gig",
+        category: "gig",
+        organizer: "EventX",
+        summary: "Paid event crew.",
+        event_start_iso: "2026-12-12T09:00:00+08:00",
+        event_end_iso: null,
+        registration_deadline_iso: "2026-12-08T23:59:00+08:00",
+        venue: "UM",
+        fee_or_pay: "RM100/day",
+        eligibility_notes: "Not stated on poster",
+        extracted_url: null,
+      }),
+    );
+
+    const result = await extractPosterFromImageOrText({
+      imageBuffer: Buffer.from("fake-image"),
+      mimeType: "image/png",
+      nowIso: NOW,
+    });
+
+    expect(result.event_end_iso).toBe("2026-12-12T03:00:00.000Z"); // 09:00+08:00 = 01:00Z, +2h
+    expect(mockGenerateContent.mock.calls[0][0].contents).toHaveLength(1);
+    expect(mockGenerateContent.mock.calls[0][0].contents[0].inlineData.mimeType).toBe(
+      "image/png",
+    );
+    // System prompt embeds the current MY date for relative-date resolution
+    expect(mockGenerateContent.mock.calls[0][0].config.systemInstruction).toContain(
+      "2026",
+    );
+  });
+
+  it("does not invent an end time when the start has no time component", async () => {
+    mockGenerateContent.mockResolvedValue(
+      geminiJsonResponse({
+        title: "Talk",
+        category: "workshop",
+        organizer: null,
+        summary: "s",
+        event_start_iso: null,
+        event_end_iso: null,
+        registration_deadline_iso: null,
+        venue: null,
+        fee_or_pay: null,
+        eligibility_notes: null,
+        extracted_url: null,
+      }),
+    );
+
+    const result = await extractPosterFromImageOrText({
+      caption: "Scholarship talk this Friday",
+      nowIso: NOW,
+    });
+    expect(result.event_end_iso).toBeNull();
+    // Caption-only path sends text content, not image
+    expect(mockGenerateContent.mock.calls[0][0].contents[0].text).toContain(
+      "Scholarship talk",
+    );
+  });
+
+  it("throws a clear error when Gemini returns non-JSON", async () => {
+    mockGenerateContent.mockResolvedValue({ text: "not json at all" });
+    await expect(
+      extractPosterFromImageOrText({ caption: "x", nowIso: NOW }),
+    ).rejects.toThrow(/invalid JSON/);
+  });
+
+  it("throws when neither image nor caption is provided", async () => {
+    await expect(
+      extractPosterFromImageOrText({ nowIso: NOW }),
+    ).rejects.toThrow(/image and\/or caption/);
+  });
+
+  it("surfaces a Zod validation error on schema-mismatched output", async () => {
+    mockGenerateContent.mockResolvedValue(
+      geminiJsonResponse({ title: "Missing required fields" }),
+    );
+    await expect(
+      extractPosterFromImageOrText({ caption: "x", nowIso: NOW }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("extractTimetableFromImage", () => {
+  it("parses slots from Gemini JSON", async () => {
+    mockGenerateContent.mockResolvedValue(
+      geminiJsonResponse({
+        slots: [
+          {
+            course_code: "WIA2007",
+            course_name: "Mobile App Dev Lab",
+            day_of_week: 4,
+            start_time: "14:00",
+            end_time: "16:00",
+            venue: "Lab 3",
+          },
+        ],
+      }),
+    );
+
+    const result = await extractTimetableFromImage({
+      imageBuffer: Buffer.from("tt"),
+      nowIso: NOW,
+    });
+    expect(result.slots).toHaveLength(1);
+    expect(result.slots[0].day_of_week).toBe(4);
+  });
+
+  it("rejects out-of-range day_of_week", async () => {
+    mockGenerateContent.mockResolvedValue(
+      geminiJsonResponse({
+        slots: [
+          {
+            course_code: "X",
+            course_name: null,
+            day_of_week: 9,
+            start_time: "10:00",
+            end_time: "12:00",
+            venue: null,
+          },
+        ],
+      }),
+    );
+    await expect(
+      extractTimetableFromImage({ imageBuffer: Buffer.from("x"), nowIso: NOW }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("TimetableExtractionSchema", () => {
+  it("rejects malformed time strings", () => {
+    expect(() =>
+      TimetableExtractionSchema.parse({
+        slots: [
+          {
+            course_code: "X",
+            course_name: null,
+            day_of_week: 1,
+            start_time: "10am",
+            end_time: "12:00",
+            venue: null,
+          },
+        ],
+      }),
+    ).toThrow();
+  });
+});
