@@ -5,6 +5,8 @@ import { MY_TIMEZONE } from "@/lib/clash";
 
 // ─── Zod output schemas (spec 4.2) ───────────────────────────────────────────
 
+// `.nullish()` tolerates models omitting optional keys entirely instead of
+// sending explicit nulls (gemini-3.5-flash-lite does this intermittently).
 export const PosterExtractionSchema = z.object({
   title: z.string(),
   category: z.enum([
@@ -16,15 +18,15 @@ export const PosterExtractionSchema = z.object({
     "internship",
     "other",
   ]),
-  organizer: z.string().nullable(),
+  organizer: z.string().nullish().default(null),
   summary: z.string(),
-  event_start_iso: z.string().nullable(),
-  event_end_iso: z.string().nullable(),
-  registration_deadline_iso: z.string().nullable(),
-  venue: z.string().nullable(),
-  fee_or_pay: z.string().nullable(),
-  eligibility_notes: z.string().nullable(),
-  extracted_url: z.string().nullable(),
+  event_start_iso: z.string().nullish().default(null),
+  event_end_iso: z.string().nullish().default(null),
+  registration_deadline_iso: z.string().nullish().default(null),
+  venue: z.string().nullish().default(null),
+  fee_or_pay: z.string().nullish().default(null),
+  eligibility_notes: z.string().nullish().default(null),
+  extracted_url: z.string().nullish().default(null),
 });
 
 export type PosterExtraction = z.infer<typeof PosterExtractionSchema>;
@@ -33,11 +35,11 @@ export const TimetableExtractionSchema = z.object({
   slots: z.array(
     z.object({
       course_code: z.string(),
-      course_name: z.string().nullable(),
+      course_name: z.string().nullish().default(null),
       day_of_week: z.number().int().min(1).max(7),
       start_time: z.string().regex(/^\d{2}:\d{2}$/),
       end_time: z.string().regex(/^\d{2}:\d{2}$/),
-      venue: z.string().nullable(),
+      venue: z.string().nullish().default(null),
     }),
   ),
 });
@@ -79,6 +81,10 @@ function nowContext(nowIso: string): string {
 }
 
 // ─── Poster extraction ───────────────────────────────────────────────────────
+
+// gemini-2.5-flash is no longer available to newly provisioned API keys;
+// gemini-3.5-flash-lite is the current fast vision model (verified Dec 2026).
+const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 const POSTER_PROMPT = `You extract structured data from Malaysian university campus opportunity posters (hackathons, part-time event crew gigs, scholarships, workshops, competitions, internships).
 
@@ -132,7 +138,7 @@ export async function extractPosterFromImageOrText(
   }
 
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: GEMINI_MODEL,
     contents,
     config: {
       systemInstruction: prompt,
@@ -180,7 +186,7 @@ export async function extractTimetableFromImage(
   const prompt = TIMETABLE_PROMPT.replace("{nowContext}", nowContext(input.nowIso));
 
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: GEMINI_MODEL,
     contents: [
       {
         inlineData: {
