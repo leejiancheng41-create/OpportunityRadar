@@ -155,3 +155,38 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# --- Next.js & Vercel ---
+.next/
+out/
+build/
+.vercel/
+
+# --- Environment Variables & Secrets (CRITICAL) ---
+# .env* already covered above by the Node template (.env, .env.*, !.env.example)
+
+# --- Testing & Coverage ---
+coverage/
+.vitest/
+playwright-report/
+test-results/
+
+# --- Supabase Local ---
+.supabase/
+supabase/.temp/
+
+# --- Private Real-User Test Fixtures (DO NOT COMMIT FRIEND'S DATA) ---
+test-fixtures/private/
+*.private.*
+
+# --- TypeScript ---
+# *.tsbuildinfo already covered above
+next-env.d.ts
+
+# --- OS & IDE ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.ilmu/
