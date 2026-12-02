@@ -1,0 +1,206 @@
+import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
+
+import { MY_TIMEZONE } from "@/lib/clash";
+
+// ─── Zod output schemas (spec 4.2) ───────────────────────────────────────────
+
+export const PosterExtractionSchema = z.object({
+  title: z.string(),
+  category: z.enum([
+    "hackathon",
+    "gig",
+    "scholarship",
+    "workshop",
+    "competition",
+    "internship",
+    "other",
+  ]),
+  organizer: z.string().nullable(),
+  summary: z.string(),
+  event_start_iso: z.string().nullable(),
+  event_end_iso: z.string().nullable(),
+  registration_deadline_iso: z.string().nullable(),
+  venue: z.string().nullable(),
+  fee_or_pay: z.string().nullable(),
+  eligibility_notes: z.string().nullable(),
+  extracted_url: z.string().nullable(),
+});
+
+export type PosterExtraction = z.infer<typeof PosterExtractionSchema>;
+
+export const TimetableExtractionSchema = z.object({
+  slots: z.array(
+    z.object({
+      course_code: z.string(),
+      course_name: z.string().nullable(),
+      day_of_week: z.number().int().min(1).max(7),
+      start_time: z.string().regex(/^\d{2}:\d{2}$/),
+      end_time: z.string().regex(/^\d{2}:\d{2}$/),
+      venue: z.string().nullable(),
+    }),
+  ),
+});
+
+export type TimetableExtraction = z.infer<typeof TimetableExtractionSchema>;
+
+// ─── Client & helpers ────────────────────────────────────────────────────────
+
+function getAi(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("Missing GEMINI_API_KEY environment variable");
+  }
+  return new GoogleGenAI({ apiKey });
+}
+
+/** If only a start time is known, default the end to start + 2h (spec 4.2). */
+function applyDefaultEventEnd(extraction: PosterExtraction): PosterExtraction {
+  if (
+    extraction.event_start_iso &&
+    !extraction.event_end_iso &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(extraction.event_start_iso)
+  ) {
+    const start = new Date(extraction.event_start_iso);
+    if (!Number.isNaN(start.getTime())) {
+      return {
+        ...extraction,
+        event_end_iso: new Date(start.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+      };
+    }
+  }
+  return extraction;
+}
+
+/** Current MY date/time context so "15 Dis" or "This Saturday" resolve correctly. */
+function nowContext(nowIso: string): string {
+  const myNow = new Date(nowIso).toLocaleString("en-MY", { timeZone: MY_TIMEZONE });
+  return `Current date & time in Malaysia (${MY_TIMEZONE}): ${myNow}`;
+}
+
+// ─── Poster extraction ───────────────────────────────────────────────────────
+
+const POSTER_PROMPT = `You extract structured data from Malaysian university campus opportunity posters (hackathons, part-time event crew gigs, scholarships, workshops, competitions, internships).
+
+You will receive a poster image and/or a WhatsApp caption text. The poster may be in Bahasa Melayu, English, or Manglish.
+
+Rules:
+- Support BM/EN/Manglish date terms: "Isnin"-"Ahad", "Jan"-"Dis", "pagi/petang/malam", "tarikh tutup", "This Saturday", "15 Dis 2026".
+- Resolve relative dates against the current Malaysia date given in the context. Always output ISO 8601 with the +08:00 offset, e.g. "2026-12-12T09:00:00+08:00".
+- NEVER invent a deadline, URL, fee, or organizer that is not visible in the image or caption. Return null for missing fields.
+- eligibility_notes: if unclear, write "Not stated on poster".
+- summary: max 2 concise sentences in English.
+- fee_or_pay: e.g. "Free", "RM100/day", "RM15 deposit", or null if not stated.
+- If the poster shows an event date with a known start time but no end time, set event_end_iso to start + 2 hours. If no start time is known, leave both null.
+- extracted_url: any visible URL in the poster text or caption (including registration links), null if none.
+
+${"{nowContext}"}`;
+
+export interface ExtractPosterInput {
+  imageBuffer?: Buffer | null;
+  mimeType?: string;
+  caption?: string | null;
+  nowIso: string;
+}
+
+/**
+ * Extract structured poster data from an image and/or caption using Gemini
+ * 2.5 Flash with strict JSON output (spec 4.2A).
+ */
+export async function extractPosterFromImageOrText(
+  input: ExtractPosterInput,
+): Promise<PosterExtraction> {
+  const ai = getAi();
+  const prompt = POSTER_PROMPT.replace("{nowContext}", nowContext(input.nowIso));
+
+  const contents: Array<
+    { text: string } | { inlineData: { data: string; mimeType: string } }
+  > = [];
+  if (input.imageBuffer && input.imageBuffer.length > 0) {
+    contents.push({
+      inlineData: {
+        data: input.imageBuffer.toString("base64"),
+        mimeType: input.mimeType ?? "image/jpeg",
+      },
+    });
+  }
+  if (input.caption && input.caption.trim()) {
+    contents.push({ text: `WhatsApp caption: ${input.caption}` });
+  }
+  if (contents.length === 0) {
+    throw new Error("extractPosterFromImageOrText requires an image and/or caption");
+  }
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents,
+    config: {
+      systemInstruction: prompt,
+      responseMimeType: "application/json",
+    },
+  });
+
+  const raw = response.text ?? "{}";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Gemini returned invalid JSON: ${raw.slice(0, 200)}`);
+  }
+  const validated = PosterExtractionSchema.parse(parsed);
+  return applyDefaultEventEnd(validated);
+}
+
+// ─── Timetable screenshot extraction ─────────────────────────────────────────
+
+const TIMETABLE_PROMPT = `You extract weekly class timetables from Malaysian university timetable screenshots.
+
+The screenshot may be from any university system, in BM or English. Days may appear as columns or rows, named "MON/TUE/...", "Isnin/Selasa/...", or "Monday, ..."
+
+Rules:
+- day_of_week: ISO number, 1=Monday ... 7=Sunday.
+- start_time/end_time: 24-hour "HH:MM" local Malaysia time.
+- course_code: e.g. "WIA2007". course_name: e.g. "Mobile App Dev Lab" or null.
+- Include lecture, lab, and tutorial slots. Skip empty cells, breaks, and lunch rows.
+- If times are ambiguous or missing, skip that slot rather than guessing.
+
+${"{nowContext}"}`;
+
+export interface ExtractTimetableInput {
+  imageBuffer: Buffer;
+  mimeType?: string;
+  nowIso: string;
+}
+
+/** Extract weekly timetable slots from a screenshot using Gemini 2.5 Flash (spec 4.2B). */
+export async function extractTimetableFromImage(
+  input: ExtractTimetableInput,
+): Promise<TimetableExtraction> {
+  const ai = getAi();
+  const prompt = TIMETABLE_PROMPT.replace("{nowContext}", nowContext(input.nowIso));
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: [
+      {
+        inlineData: {
+          data: input.imageBuffer.toString("base64"),
+          mimeType: input.mimeType ?? "image/jpeg",
+        },
+      },
+    ],
+    config: {
+      systemInstruction: prompt,
+      responseMimeType: "application/json",
+    },
+  });
+
+  const raw = response.text ?? "{}";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Gemini returned invalid JSON: ${raw.slice(0, 200)}`);
+  }
+  return TimetableExtractionSchema.parse(parsed);
+}
