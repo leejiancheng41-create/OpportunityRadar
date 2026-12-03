@@ -1,5 +1,7 @@
 import { createHmac } from "node:crypto";
 
+import { NextRequest } from "next/server";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const APP_SECRET = "test-app-secret";
@@ -205,7 +207,6 @@ describe("webhook POST idempotency", () => {
   });
 
   function makePostRequest(body: string, signature?: string) {
-    const { NextRequest } = require("next/server") as typeof import("next/server");
     return new NextRequest("http://localhost:3000/api/webhook/whatsapp", {
       method: "POST",
       body,
@@ -292,7 +293,6 @@ describe("webhook POST idempotency", () => {
 
   it("GET verification returns the challenge for the right token", async () => {
     const { GET } = await import("@/app/api/webhook/whatsapp/route");
-    const { NextRequest } = require("next/server") as typeof import("next/server");
 
     process.env.WHATSAPP_VERIFY_TOKEN = "verify-me";
     const ok = new NextRequest(

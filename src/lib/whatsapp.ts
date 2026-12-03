@@ -4,7 +4,6 @@ import { DateTime } from "luxon";
 
 import { buildGoogleCalendarUrl } from "@/lib/calendar";
 import { countdownTo, formatMyDateTime } from "@/lib/format";
-import type { PosterRow } from "@/types/database";
 
 const GRAPH_API_VERSION = "v21.0";
 
