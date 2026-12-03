@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { DateTime } from "luxon";
 
 import { formatMyDateTime } from "@/lib/format";
@@ -7,7 +8,7 @@ import type { Database } from "@/types/database";
 type PosterRow = Database["public"]["Tables"]["posters"]["Row"];
 type UserRow = Database["public"]["Tables"]["users"]["Row"];
 
-export type SupabaseLike = Pick<ReturnType<typeof getSupabaseAdminClient>, "from">;
+export type SupabaseLike = SupabaseClient<Database>;
 
 const TWENTY_FOUR_HOURS_MS = 24 * 3_600_000;
 const SIX_HOURS_MS = 6 * 3_600_000;
@@ -163,7 +164,6 @@ export async function runReminderSweep(
 
   const nowIso = now.toISO()!;
   const in24hIso = now.plus({ milliseconds: TWENTY_FOUR_HOURS_MS }).toISO()!;
-  const in6hIso = now.plus({ milliseconds: SIX_HOURS_MS }).toISO()!;
 
   const fetchCandidates = async (): Promise<PosterRow[]> => {
     const base = supabase
@@ -192,11 +192,17 @@ export async function runReminderSweep(
 
   const mark = async (posterId: string, window: "24h" | "6h") => {
     // The 6h email supersedes 24h, so both flags are closed together.
-    const patch =
-      window === "24h"
-        ? { reminded_24h_at: nowIso }
-        : { reminded_24h_at: nowIso, reminded_6h_at: nowIso };
-    const { error } = await supabase.from("posters").update(patch).eq("id", posterId);
+    // In the 24h branch reminded_6h_at is guaranteed null, so resetting it
+    // to null is a no-op that keeps the single update payload well-typed.
+    const patch = {
+      reminded_24h_at: nowIso,
+      reminded_6h_at: window === "6h" ? nowIso : null,
+    };
+    const { error } = await supabase
+      .schema("public")
+      .from("posters")
+      .update(patch)
+      .eq("id", posterId);
     if (error) throw new Error(`Failed to mark reminder: ${error.message}`);
   };
 

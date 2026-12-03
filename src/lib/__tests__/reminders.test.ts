@@ -67,42 +67,48 @@ const mockState: MockState = { posters: [], users: [], marked: [] };
 
 /** Fluent Supabase mock: select returns posters/users; update records marks. */
 vi.mock("@/lib/supabase", () => ({
-  getSupabaseAdminClient: () => ({
-    from(table: string) {
-      const chainObj: Record<string, unknown> = {};
-      const pendingEq: Record<string, string> = {};
-      let patch: Record<string, unknown> | null = null;
-      chainObj.select = () => chainObj;
-      chainObj.eq = (col: string, val: string) => {
-        pendingEq[col] = val;
+  getSupabaseAdminClient: () => {
+    const client: Record<string, unknown> = {
+      // Code paths use both supabase.from(...) and supabase.schema(...).from(...);
+      // chain everything off the same object so both work.
+      schema: () => client,
+      from(table: string) {
+        const chainObj: Record<string, unknown> = {};
+        const pendingEq: Record<string, string> = {};
+        let patch: Record<string, unknown> | null = null;
+        chainObj.select = () => chainObj;
+        chainObj.eq = (col: string, val: string) => {
+          pendingEq[col] = val;
+          return chainObj;
+        };
+        chainObj.gt = () => chainObj;
+        chainObj.lte = () => chainObj;
+        chainObj.not = () => chainObj;
+        chainObj.or = () => chainObj;
+        chainObj.update = (p: Record<string, unknown>) => {
+          patch = p;
+          return chainObj;
+        };
+        chainObj.maybeSingle = async () => {
+          if (table === "users") {
+            const user = mockState.users.find((u) => u.id === pendingEq.id) ?? null;
+            return { data: user, error: null };
+          }
+          return { data: null, error: null };
+        };
+        chainObj.then = (resolve: (r: unknown) => unknown) => {
+          if (table === "posters" && patch) {
+            mockState.marked.push({ id: pendingEq.id, patch });
+            return resolve({ data: null, error: null });
+          }
+          if (table === "posters") return resolve({ data: mockState.posters, error: null });
+          return resolve({ data: [], error: null });
+        };
         return chainObj;
-      };
-      chainObj.gt = () => chainObj;
-      chainObj.lte = () => chainObj;
-      chainObj.not = () => chainObj;
-      chainObj.or = () => chainObj;
-      chainObj.update = (p: Record<string, unknown>) => {
-        patch = p;
-        return chainObj;
-      };
-      chainObj.maybeSingle = async () => {
-        if (table === "users") {
-          const user = mockState.users.find((u) => u.id === pendingEq.id) ?? null;
-          return { data: user, error: null };
-        }
-        return { data: null, error: null };
-      };
-      chainObj.then = (resolve: (r: unknown) => unknown) => {
-        if (table === "posters" && patch) {
-          mockState.marked.push({ id: pendingEq.id, patch });
-          return resolve({ data: null, error: null });
-        }
-        if (table === "posters") return resolve({ data: mockState.posters, error: null });
-        return resolve({ data: [], error: null });
-      };
-      return chainObj;
-    },
-  }),
+      },
+    };
+    return client;
+  },
 }));
 
 import { GET } from "@/app/api/cron/reminders/route";
@@ -178,7 +184,10 @@ describe("runReminderSweep", () => {
     expect(email.html).toContain("https://forms.example.com/register");
     expect(email.html).toContain("https://app.example.com/u/demojudge2026");
     expect(marked).toEqual([
-      { id: poster.id, patch: { reminded_24h_at: NOW.toISO() } },
+      {
+        id: poster.id,
+        patch: { reminded_24h_at: NOW.toISO(), reminded_6h_at: null },
+      },
     ]);
   });
 
