@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2, Radar, UploadCloud } from "lucide-react";
+import { CalendarClock, GraduationCap, Link2, Loader2, Radar, UploadCloud, Zap } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
 import { PosterAnalysisCard } from "@/components/PosterAnalysisCard";
@@ -65,8 +66,34 @@ export default function HomePage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-12 pt-10">
-      <header className="text-center">
+    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-12">
+      {/* Sticky header nav — brand + discoverable links (44px+ touch targets) */}
+      <header className="sticky top-0 z-20 -mx-4 flex items-center justify-between bg-background/95 px-4 py-3 backdrop-blur">
+        <Link href="/" className="flex items-center gap-2 rounded-lg">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary">
+            <Radar className="h-5 w-5 text-primary-foreground" aria-hidden />
+          </span>
+          <span className="text-sm font-extrabold tracking-tight text-foreground">
+            OpportunityRadar
+          </span>
+        </Link>
+        <nav aria-label="Main" className="flex items-center gap-1">
+          <Link
+            href="/#how-it-works"
+            className="hidden min-h-[44px] items-center rounded-lg px-3 text-sm font-semibold text-muted-foreground transition-colors duration-fast hover:text-foreground min-[380px]:flex"
+          >
+            How it works
+          </Link>
+          <Link
+            href="/u/demojudge2026"
+            className="inline-flex min-h-[44px] items-center rounded-lg bg-primary px-3.5 text-sm font-bold text-primary-foreground transition-colors duration-fast hover:opacity-90"
+          >
+            Live demo
+          </Link>
+        </nav>
+      </header>
+
+      <header className="text-center pt-6">
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary">
           <Radar className="h-7 w-7 text-primary-foreground" aria-hidden />
         </span>
@@ -197,9 +224,65 @@ export default function HomePage() {
         </section>
       )}
 
+      {/* How it works — anchor target for the header nav */}
+      <section id="how-it-works" className="mt-12 scroll-mt-16" aria-labelledby="how-heading">
+        <h2 id="how-heading" className="text-center text-lg font-extrabold tracking-tight text-foreground">
+          How it works
+        </h2>
+        <ol className="mt-4 space-y-3">
+          {[
+            {
+              icon: UploadCloud,
+              title: "Forward the poster",
+              body: "Send any messy campus poster to our WhatsApp bot — or drop it here above.",
+            },
+            {
+              icon: Zap,
+              title: "AI reads it in seconds",
+              body: "QR link, event date, deadline, and fee are extracted — plus a class clash check against your timetable.",
+            },
+            {
+              icon: CalendarClock,
+              title: "Never miss the deadline",
+              body: "1-tap calendar alerts and triage cards keep registration on track.",
+            },
+          ].map(({ icon: Icon, title, body }) => (
+            <li
+              key={title}
+              className="flex items-start gap-3 rounded-2xl border border-border-token bg-card p-4"
+            >
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft">
+                <Icon className="h-5 w-5 text-primary" aria-hidden />
+              </span>
+              <div>
+                <p className="text-sm font-bold text-foreground">{title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-5 flex items-start gap-3 rounded-2xl bg-primary-soft p-4">
+          <Link2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+          <p className="text-xs leading-relaxed text-foreground">
+            <span className="font-bold">Zero login required.</span> Every WhatsApp
+            user gets a private magic dashboard link — tap it to triage posters,
+            upload your timetable, and use 1-tap copy chips for Google Forms.
+          </p>
+        </div>
+        <div className="mt-4 flex justify-center">
+          <Link
+            href="/u/demojudge2026"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-border-token bg-card px-5 text-sm font-bold text-primary transition-colors duration-fast hover:bg-primary-soft"
+          >
+            <GraduationCap className="h-5 w-5" aria-hidden />
+            Explore the live dashboard
+          </Link>
+        </div>
+      </section>
+
       <footer className="mt-auto pt-10 text-center text-xs text-muted-foreground">
         Built for Malaysian uni students · Asia/Kuala_Lumpur
       </footer>
-    </main>
+    </div>
   );
 }
