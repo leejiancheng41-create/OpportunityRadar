@@ -3,6 +3,7 @@
 import { UploadCloud } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
+import { GCalSyncPanel } from "@/components/GCalSyncPanel";
 import type { TimetableSlotRow } from "@/types/database";
 
 const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -32,10 +33,12 @@ interface NewSlot {
  */
 export function TimetableTab({
   token,
+  connected = false,
   slots: initialSlots,
   onSlotsSaved,
 }: {
   token: string;
+  connected?: boolean;
   slots: TimetableSlotRow[];
   onSlotsSaved: (slots: TimetableSlotRow[]) => void;
 }) {
@@ -150,6 +153,8 @@ export function TimetableTab({
 
   return (
     <div className="space-y-4">
+      <GCalSyncPanel token={token} connected={connected} onSlotsImported={onSlotsSaved} />
+
       <button
         type="button"
         onClick={() => fileRef.current?.click()}
