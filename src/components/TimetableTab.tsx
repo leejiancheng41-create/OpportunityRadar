@@ -197,7 +197,12 @@ export function TimetableTab({
         }}
       />
 
-      <MonthCalendar posters={posters} slots={slots} />
+      <MonthCalendar
+        token={token}
+        connected={connected}
+        posters={posters}
+        slots={slots}
+      />
 
       <WeeklyTimetableGrid slots={slots} />
 
