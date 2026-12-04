@@ -70,6 +70,7 @@ export function DashboardClient({
             token={token}
             connected={user.google_calendar_connected}
             slots={slots}
+            posters={posters}
             onSlotsSaved={setSlots}
           />
         )}

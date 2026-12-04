@@ -4,8 +4,9 @@ import { UploadCloud } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
 import { GCalSyncPanel } from "@/components/GCalSyncPanel";
+import { MonthCalendar } from "@/components/MonthCalendar";
 import { WeeklyTimetableGrid } from "@/components/WeeklyTimetableGrid";
-import type { TimetableSlotRow } from "@/types/database";
+import type { PosterRow, TimetableSlotRow } from "@/types/database";
 
 const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -36,11 +37,13 @@ export function TimetableTab({
   token,
   connected = false,
   slots: initialSlots,
+  posters,
   onSlotsSaved,
 }: {
   token: string;
   connected?: boolean;
   slots: TimetableSlotRow[];
+  posters: PosterRow[];
   onSlotsSaved: (slots: TimetableSlotRow[]) => void;
 }) {
   const [slots, setSlots] = useState<TimetableSlotRow[]>(initialSlots);
@@ -176,6 +179,8 @@ export function TimetableTab({
           e.target.value = "";
         }}
       />
+
+      <MonthCalendar posters={posters} slots={slots} />
 
       <WeeklyTimetableGrid slots={slots} />
 

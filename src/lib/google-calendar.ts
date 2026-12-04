@@ -346,22 +346,28 @@ export function rruleByDayToWeekdays(rrule: string): number[] {
     .filter((day): day is number => typeof day === "number");
 }
 
+/** A class series candidate: same course code + weekday + start/end time. */
+interface ClassSeriesKey {
+  courseCode: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+}
+
 /**
- * Convert Google Calendar events into weekly timetable slots (spec 4.6):
- * keep weekly-recurring events that look like classes (course-code title or
- * matching the common course pattern), read BYDAY from the RRULE, and express
- * start/end in Asia/Kuala_Lumpur wall time.
+ * Convert Google Calendar events into weekly timetable slots (spec 4.6).
+ * Two sources feed the timetable:
+ * 1. Weekly-recurring events with an RRULE BYDAY (classic manually-created classes).
+ * 2. Series of repeated one-off events — e.g. Google Classroom syncs each
+ *    class instance separately — where the same course code appears on the
+ *    same weekday at the same time at least MIN_SERIES_OCCURRENCES times.
+ * All times are expressed in Asia/Kuala_Lumpur wall time.
  */
 export function convertEventsToSlots(events: GcalEvent[]): ImportedSlot[] {
   const slots: ImportedSlot[] = [];
-  for (const event of events) {
-    if (!event.recurrence?.length) continue;
-    const days = event.recurrence
-      .flatMap((rule) => rruleByDayToWeekdays(rule))
-      .filter((day, index, all) => all.indexOf(day) === index)
-      .sort((a, b) => a - b);
-    if (days.length === 0) continue;
+  const series = new Map<string, { key: ClassSeriesKey; count: number; title: string; venue: string | null }>();
 
+  for (const event of events) {
     const startIso = event.start?.dateTime;
     const endIso = event.end?.dateTime;
     if (!startIso || !endIso) continue;
@@ -374,16 +380,55 @@ export function convertEventsToSlots(events: GcalEvent[]): ImportedSlot[] {
     const courseCode = extractCourseCode(title);
     if (!courseCode) continue; // keep only events whose title matches course patterns
 
-    for (const day of days) {
-      slots.push({
-        course_code: courseCode ?? title.slice(0, 12).toUpperCase(),
-        course_name: courseCode ? title : title || null,
-        day_of_week: day,
-        start_time: start.toFormat("HH:mm:ss"),
-        end_time: end.toFormat("HH:mm:ss"),
-        venue: event.location?.trim() || null,
-      });
+    const venue = event.location?.trim() || null;
+    const startTime = start.toFormat("HH:mm:ss");
+    const endTime = end.toFormat("HH:mm:ss");
+
+    // Source 1: real weekly RRULE — import directly per BYDAY.
+    const days = (event.recurrence ?? [])
+      .flatMap((rule) => rruleByDayToWeekdays(rule))
+      .filter((day, index, all) => all.indexOf(day) === index)
+      .sort((a, b) => a - b);
+    if (days.length > 0) {
+      for (const day of days) {
+        slots.push({
+          course_code: courseCode,
+          course_name: title || null,
+          day_of_week: day,
+          start_time: startTime,
+          end_time: endTime,
+          venue,
+        });
+      }
+      continue;
     }
+
+    // Source 2: accumulate one-off occurrences into series candidates.
+    const key = `${courseCode}|${start.weekday}|${startTime}|${endTime}`;
+    const existing = series.get(key);
+    if (existing) existing.count += 1;
+    else
+      series.set(key, {
+        key: { courseCode, dayOfWeek: start.weekday, startTime, endTime },
+        count: 1,
+        title,
+        venue,
+      });
+  }
+
+  // Emit series that repeat enough times to look like a weekly class.
+  for (const { key, count, title, venue } of series.values()) {
+    if (count < MIN_SERIES_OCCURRENCES) continue;
+    slots.push({
+      course_code: key.courseCode,
+      course_name: title || null,
+      day_of_week: key.dayOfWeek,
+      start_time: key.startTime,
+      end_time: key.endTime,
+      venue,
+    });
   }
   return slots;
 }
+
+const MIN_SERIES_OCCURRENCES = 2;
