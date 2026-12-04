@@ -9,7 +9,7 @@ const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** Grid starts at 8:00 and ends at 20:00 by default, auto-extended to fit slots. */
 const DAY_START_HOUR = 8;
 const DAY_END_HOUR = 20;
-const HOUR_ROW_HEIGHT = 56; // px per hour — enough for course code + venue at 10-11px
+const HOUR_ROW_HEIGHT = 56; // px per hour — fits course code + time + venue at 10-11px
 
 function parseTimeToMinutes(time: string): number {
   const match = /^(\d{1,2}):(\d{2})/.exec(time);
@@ -18,13 +18,13 @@ function parseTimeToMinutes(time: string): number {
 }
 
 /**
- * Weekly timetable grid (spec M3/M6): day columns with a time gutter,
- * classes positioned proportionally to their real duration. Mobile-first:
- * under sm the grid collapses into stacked day cards (no horizontal
- * scroll); on sm+ a full-week grid with sticky day headers.
+ * Weekly timetable grid: day columns with an hour gutter, classes positioned
+ * proportionally to their real duration. Mobile-first: below sm the grid is
+ * replaced by stacked day cards (no horizontal scroll); sm+ shows the
+ * full-week grid with a Days toggle for the card list.
  */
 export function WeeklyTimetableGrid({ slots }: { slots: TimetableSlotRow[] }) {
-  const [view, setView] = useState<"week" | "list">("week");
+  const [listView, setListView] = useState(false);
   const sorted = [...slots].sort(
     (a, b) => a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time),
   );
@@ -56,54 +56,53 @@ export function WeeklyTimetableGrid({ slots }: { slots: TimetableSlotRow[] }) {
           aria-label="Timetable view mode"
           className="flex rounded-full border border-border-token bg-card p-0.5"
         >
-          {(["week", "list"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setView(mode)}
-              aria-pressed={view === mode}
-              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold capitalize transition-colors duration-fast ${
-                view === mode
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground"
-              }`}
-            >
-              {mode === "week" ? "Grid" : "Days"}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setListView(false)}
+            aria-pressed={!listView}
+            className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition-colors duration-fast ${
+              !listView ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+            }`}
+          >
+            Grid
+          </button>
+          <button
+            type="button"
+            onClick={() => setListView(true)}
+            aria-pressed={listView}
+            className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition-colors duration-fast ${
+              listView ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+            }`}
+          >
+            Days
+          </button>
         </div>
       </div>
 
-      {/* Mobile: stacked day cards — no horizontal scroll (UX: responsive). */}
+      {/* Mobile: always stacked day cards — grid is sm+ only (no horizontal scroll). */}
       <div className="space-y-2 sm:hidden">
         {daysWithSlots.map((day) => (
           <DayCard key={day} day={day} slots={sorted.filter((s) => s.day_of_week === day)} />
         ))}
       </div>
 
-      {/* sm+: full-week grid. Hidden on mobile to avoid horizontal scroll. */}
-      {view === "week" && (
-        <div
-          className="relative hidden overflow-hidden rounded-2xl border border-border-token bg-card sm:block"
-          role="table"
-          aria-label="Weekly timetable grid"
-        >
-          {/* Hour gutter */}
-          <div className="absolute inset-y-0 left-0 w-11 border-r border-border-token">
-            {hourMarks.map((m) => (
-              <div
-                key={m}
-                className="absolute right-1 -translate-y-1/2 text-[10px] font-semibold text-muted-foreground"
-                style={{ top: `${((m - startMin) / spanMin) * 100}%` }}
-              >
-                {String(Math.floor(m / 60)).padStart(2, "0")}
-              </div>
+      {/* sm+: full-week grid, or the day-card list when Days is selected. */}
+      <div className="hidden sm:block">
+        {listView ? (
+          <div className="space-y-2">
+            {daysWithSlots.map((day) => (
+              <DayCard key={day} day={day} slots={sorted.filter((s) => s.day_of_week === day)} />
             ))}
           </div>
-
-          {/* Day columns */}
-          <div className="ml-11 grid" style={{ gridTemplateColumns: `repeat(7, 1fr)` }}>
-            <div className="sticky top-0 grid grid-cols-7 border-b border-border-token bg-card">
+        ) : (
+          <div
+            className="overflow-hidden rounded-2xl border border-border-token bg-card"
+            role="table"
+            aria-label="Weekly timetable grid"
+          >
+            {/* Header row: gutter spacer + 7 day labels, same grid template. */}
+            <div className="grid grid-cols-[2.75rem_repeat(7,1fr)] border-b border-border-token bg-card">
+              <span aria-hidden />
               {DAY_LABELS.map((label) => (
                 <div
                   key={label}
@@ -114,22 +113,37 @@ export function WeeklyTimetableGrid({ slots }: { slots: TimetableSlotRow[] }) {
               ))}
             </div>
 
-            <div className="relative grid grid-cols-7" style={{ height: `${(spanMin / 60) * HOUR_ROW_HEIGHT}px` }}>
-              {/* Hour lines */}
-              {hourMarks.map((m) => (
-                <div
-                  key={m}
-                  aria-hidden
-                  className="absolute inset-x-0 border-t border-border-token/60"
-                  style={{ top: `${((m - startMin) / spanMin) * 100}%` }}
-                />
-              ))}
+            {/* Body: absolute hour gutter + 7 relative day columns. */}
+            <div className="relative grid grid-cols-[2.75rem_repeat(7,1fr)]">
+              <div className="relative border-r border-border-token">
+                {hourMarks.map((m) => (
+                  <span
+                    key={m}
+                    className="absolute right-1 -translate-y-1/2 text-[10px] font-semibold text-muted-foreground"
+                    style={{ top: `${((m - startMin) / spanMin) * 100}%` }}
+                  >
+                    {String(Math.floor(m / 60)).padStart(2, "0")}
+                  </span>
+                ))}
+              </div>
 
               {DAY_LABELS.map((label, index) => {
                 const day = index + 1;
                 const daySlots = sorted.filter((s) => s.day_of_week === day);
                 return (
-                  <div key={label} className="relative h-full px-1 py-1">
+                  <div
+                    key={label}
+                    className="relative h-full border-l border-border-token/60 first:border-l-0"
+                    style={{ height: `${(spanMin / 60) * HOUR_ROW_HEIGHT}px` }}
+                  >
+                    {hourMarks.map((m) => (
+                      <div
+                        key={m}
+                        aria-hidden
+                        className="absolute inset-x-0 border-t border-border-token/60"
+                        style={{ top: `${((m - startMin) / spanMin) * 100}%` }}
+                      />
+                    ))}
                     {daySlots.map((slot) => (
                       <div
                         key={slot.id}
@@ -138,12 +152,14 @@ export function WeeklyTimetableGrid({ slots }: { slots: TimetableSlotRow[] }) {
                         className="absolute inset-x-1 overflow-hidden rounded-lg bg-primary-soft px-1.5 py-1 text-[10px] leading-tight text-teal-900"
                         style={{
                           top: `${((parseTimeToMinutes(slot.start_time) - startMin) / spanMin) * 100}%`,
-                          bottom: `${100 - ((parseTimeToMinutes(slot.end_time) - startMin) / spanMin) * 100}%`,
+                          height: `${((parseTimeToMinutes(slot.end_time) - parseTimeToMinutes(slot.start_time)) / spanMin) * 100}%`,
                         }}
                       >
-                        <p className="truncate font-bold">{slot.course_code}</p>
-                        <p className="truncate">{slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}</p>
-                        {slot.venue && <p className="truncate opacity-80">{slot.venue}</p>}
+                        <p className="break-all font-bold">{slot.course_code}</p>
+                        <p className="text-[9px]">
+                          {slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}
+                        </p>
+                        {slot.venue && <p className="truncate text-[9px] opacity-80">{slot.venue}</p>}
                       </div>
                     ))}
                   </div>
@@ -151,24 +167,8 @@ export function WeeklyTimetableGrid({ slots }: { slots: TimetableSlotRow[] }) {
               })}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Tablet/mobile fallback when week view selected: same day cards */}
-      {view === "week" && (
-        <p className="hidden text-center text-xs text-muted-foreground sm:block">
-          {sorted.length} class{sorted.length === 1 ? "" : "es"} ·{" "}
-          {daysWithSlots.map((d) => DAY_LABELS[d - 1]).join(", ")}
-        </p>
-      )}
-      {view === "list" && <div className="hidden sm:block" />}
-      {view === "list" && (
-        <div className="hidden space-y-2 sm:block">
-          {daysWithSlots.map((day) => (
-            <DayCard key={`list-${day}`} day={day} slots={sorted.filter((s) => s.day_of_week === day)} />
-          ))}
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }
