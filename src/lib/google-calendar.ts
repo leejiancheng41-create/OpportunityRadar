@@ -312,7 +312,6 @@ export async function insertCalendarEvent(
 // Timetable import: GCal events → timetable_slots
 // ---------------------------------------------------------------------------
 
-const COURSE_CODE_PATTERN = /\b[A-Z]{2,4}\s?\d{4}\b/;
 
 export interface ImportedSlot {
   course_code: string;
