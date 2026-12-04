@@ -279,6 +279,37 @@ describe("RRULE → timetable slots", () => {
     expect(slots).toEqual([]);
   });
 
+  it("detects a class series from repeated one-off events (Google Classroom style)", () => {
+    // Same course, Thursday 16:00-18:00, three separate weekly instances
+    const thursdays = ["2026-11-26", "2026-12-03", "2026-12-10"];
+    const slots = convertEventsToSlots([
+      ...thursdays.map((date) => ({
+        summary: "WIA2007 - MOBILE APPLICATION DEVELOPMENT (5)",
+        start: { dateTime: `${date}T16:00:00+08:00` },
+        end: { dateTime: `${date}T18:00:00+08:00` },
+      })),
+      // a different-time instance of the same course must NOT merge in
+      {
+        summary: "WIA2007 - MOBILE APPLICATION DEVELOPMENT (5)",
+        start: { dateTime: "2026-11-27T08:00:00+08:00" },
+        end: { dateTime: "2026-11-27T10:00:00+08:00" },
+      },
+      // a one-off single occurrence is dropped
+      {
+        summary: "WIA1005 - PROGRAMMING (2)",
+        start: { dateTime: "2026-12-01T09:00:00+08:00" },
+        end: { dateTime: "2026-12-01T11:00:00+08:00" },
+      },
+    ]);
+    expect(slots).toHaveLength(1);
+    expect(slots[0]).toMatchObject({
+      course_code: "WIA2007",
+      day_of_week: 4,
+      start_time: "16:00:00",
+      end_time: "18:00:00",
+    });
+  });
+
   it("extracts course codes with optional space", () => {
     expect(extractCourseCode("WIA2007 Mobile App Dev")).toBe("WIA2007");
     expect(extractCourseCode("Lab: WIA 2007")).toBe("WIA2007");
