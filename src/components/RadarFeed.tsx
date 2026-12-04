@@ -3,11 +3,12 @@
 import { CalendarPlus, PencilLine } from "lucide-react";
 import { useState } from "react";
 
+import { AddToGcalButton } from "@/components/AddToGcalButton";
 import { CopyChips } from "@/components/CopyChips";
 import { EditDateModal, type DateOverrides } from "@/components/EditDateModal";
 import { PosterAnalysisCard } from "@/components/PosterAnalysisCard";
 import { buildGoogleCalendarUrl } from "@/lib/calendar";
-import type { PosterRow, TriageStatus, UserRow } from "@/types/database";
+import type { PosterRow, TimetableSlotRow, TriageStatus, UserRow } from "@/types/database";
 
 type Filter = Extract<TriageStatus, "inbox" | "saved" | "registered" | "passed">;
 
@@ -27,11 +28,13 @@ export function RadarFeed({
   token,
   posters: initialPosters,
   user,
+  slots,
   onPostersChanged,
 }: {
   token: string;
   posters: PosterRow[];
   user: UserRow;
+  slots: TimetableSlotRow[];
   onPostersChanged: (posters: PosterRow[]) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("inbox");
@@ -185,6 +188,9 @@ export function RadarFeed({
                   </div>
 
                   <div className="mt-2 flex gap-2">
+                    {user.google_calendar_connected && (
+                      <AddToGcalButton token={token} poster={poster} slots={slots} />
+                    )}
                     <button
                       type="button"
                       onClick={() => setEditing(poster)}

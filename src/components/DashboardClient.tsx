@@ -61,11 +61,17 @@ export function DashboardClient({
             token={token}
             posters={posters}
             user={user}
+            slots={slots}
             onPostersChanged={setPosters}
           />
         )}
         {tab === "timetable" && (
-          <TimetableTab token={token} slots={slots} onSlotsSaved={setSlots} />
+          <TimetableTab
+            token={token}
+            connected={user.google_calendar_connected}
+            slots={slots}
+            onSlotsSaved={setSlots}
+          />
         )}
         {tab === "profile" && <ProfileTab user={user} onUserSaved={setUser} />}
       </main>
