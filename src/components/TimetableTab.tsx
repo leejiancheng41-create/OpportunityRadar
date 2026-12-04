@@ -4,6 +4,7 @@ import { UploadCloud } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
 import { GCalSyncPanel } from "@/components/GCalSyncPanel";
+import { WeeklyTimetableGrid } from "@/components/WeeklyTimetableGrid";
 import type { TimetableSlotRow } from "@/types/database";
 
 const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -175,6 +176,8 @@ export function TimetableTab({
           e.target.value = "";
         }}
       />
+
+      <WeeklyTimetableGrid slots={slots} />
 
       <div className="rounded-2xl border border-border-token bg-card p-4">
         <h3 className="text-sm font-bold text-foreground">Add class manually</h3>
