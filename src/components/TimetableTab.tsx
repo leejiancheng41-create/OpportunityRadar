@@ -1,7 +1,7 @@
 "use client";
 
 import { UploadCloud } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GCalSyncPanel } from "@/components/GCalSyncPanel";
 import { MonthCalendar } from "@/components/MonthCalendar";
@@ -47,6 +47,16 @@ export function TimetableTab({
   onSlotsSaved: (slots: TimetableSlotRow[]) => void;
 }) {
   const [slots, setSlots] = useState<TimetableSlotRow[]>(initialSlots);
+  // Keep local state in sync when the server-side list changes (e.g. after a
+  // dashboard-level refresh re-renders with fresh initialSlots).
+  const initialSlotsKey = initialSlots.map((s) => s.id).join(",");
+  const lastSlotsKey = useRef(initialSlotsKey);
+  useEffect(() => {
+    if (initialSlotsKey !== lastSlotsKey.current) {
+      lastSlotsKey.current = initialSlotsKey;
+      setSlots(initialSlots);
+    }
+  }, [initialSlots, initialSlotsKey]);
   const [newSlot, setNewSlot] = useState<NewSlot>({ ...NEW_SLOT_TEMPLATE });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -157,7 +167,14 @@ export function TimetableTab({
 
   return (
     <div className="space-y-4">
-      <GCalSyncPanel token={token} connected={connected} onSlotsImported={onSlotsSaved} />
+      <GCalSyncPanel
+        token={token}
+        connected={connected}
+        onSlotsImported={(imported) => {
+          setSlots(imported);
+          onSlotsSaved(imported);
+        }}
+      />
 
       <button
         type="button"
