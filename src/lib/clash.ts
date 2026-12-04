@@ -106,3 +106,83 @@ function parseTimeString(time: string): number | null {
   if (hours > 24 || minutes > 59) return null;
   return hours * 60 + minutes;
 }
+
+/** One-off calendar event clash (spec 4.6): from GCal busy/free lookup. */
+export interface CalendarEventConflict {
+  type: "calendar_event";
+  title: string;
+  start: string; // UTC ISO
+  end: string;
+}
+
+/** Weekly class clash, tagged with its discriminator. */
+export interface SlotConflict extends ClashConflict {
+  type: "slot";
+}
+
+export type ExtendedConflict = SlotConflict | CalendarEventConflict;
+
+export interface ExtendedClashResult {
+  status: "free" | "clash" | "unknown";
+  conflicts: ExtendedConflict[];
+}
+
+/**
+ * Merge weekly-slot conflicts (spec 4.3) with one-off GCal busy intervals.
+ * Each weekly conflict is reported on the event's start day only (slots are
+ * recurring, so a weekend class appearing in the event's day-span is the
+ * meaningful check); busy intervals overlap the event window directly.
+ */
+export function checkClashAgainstBusy(
+  eventStartIso: string | null,
+  eventEndIso: string | null,
+  slots: TimetableSlot[],
+  busyIntervals: BusyIntervalInput[],
+): ExtendedClashResult {
+  const weekly = checkClash(eventStartIso, eventEndIso, slots);
+  if (!eventStartIso) return { status: weekly.status, conflicts: [] };
+
+  const start = DateTime.fromISO(eventStartIso, { setZone: true });
+  const parsedEnd = eventEndIso ? DateTime.fromISO(eventEndIso, { setZone: true }) : null;
+  const end =
+    parsedEnd && parsedEnd.isValid && parsedEnd > start
+      ? parsedEnd
+      : start.plus({ hours: 1 });
+  if (!start.isValid) return { status: weekly.status, conflicts: [] };
+
+  const eventInterval = Interval.fromDateTimes(start, end);
+  const conflicts: ExtendedConflict[] = weekly.conflicts.map((conflict) => ({
+    ...conflict,
+    type: "slot" as const,
+  }));
+
+  for (const busy of busyIntervals) {
+    const busyStart = DateTime.fromISO(busy.start, { setZone: true });
+    const busyEnd = DateTime.fromISO(busy.end, { setZone: true });
+    if (!busyStart.isValid || !busyEnd.isValid) continue;
+    const busyInterval = Interval.fromDateTimes(busyStart, busyEnd);
+    if (
+      eventInterval.isValid &&
+      busyInterval.isValid &&
+      eventInterval.overlaps(busyInterval)
+    ) {
+      conflicts.push({
+        type: "calendar_event",
+        title: busy.title,
+        start: busy.start,
+        end: busy.end,
+      });
+    }
+  }
+
+  return {
+    status: conflicts.length > 0 ? "clash" : "free",
+    conflicts,
+  };
+}
+
+export interface BusyIntervalInput {
+  start: string;
+  end: string;
+  title: string;
+}

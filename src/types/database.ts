@@ -26,6 +26,9 @@ export interface UserRow {
   phone_display: string | null;
   year_of_study: string | null;
   email_reminders_enabled: boolean;
+  google_calendar_connected: boolean;
+  google_refresh_token_encrypted: string | null;
+  google_calendar_id: string | null;
   created_at: string;
   updated_at: string;
 }
