@@ -432,3 +432,33 @@ export function convertEventsToSlots(events: GcalEvent[]): ImportedSlot[] {
 }
 
 const MIN_SERIES_OCCURRENCES = 2;
+
+/**
+ * List the user's actual events in [timeMin, timeMax) with RRULEs expanded
+ * (singleEvents=true) — real occurrences on their real dates, including
+ * skipped weeks, make-up classes, and one-off commitments.
+ */
+export async function listEventsInRange(
+  accessToken: string,
+  calendarId: string,
+  timeMinIso: string,
+  timeMaxIso: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GcalEvent[]> {
+  const params = new URLSearchParams({
+    timeMin: timeMinIso,
+    timeMax: timeMaxIso,
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: "250",
+  });
+  const response = await fetchImpl(
+    `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events?${params}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!response.ok) {
+    throw new Error(`Google calendar list failed: ${response.status}`);
+  }
+  const data = (await response.json()) as { items?: GcalEvent[] };
+  return data.items ?? [];
+}
