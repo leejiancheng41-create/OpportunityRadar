@@ -45,21 +45,28 @@ export async function downloadTelegramFile(
   return { buffer, mimeType };
 }
 
-/** Send a text message via sendMessage with MarkdownV2-safe escaping. */
+/**
+ * Send a text message via sendMessage. `parseMode: "MarkdownV2"` requires the
+ * text to be escaped with escapeTelegramMarkdownV2 (the poster card does);
+ * command replies and fallbacks use plain text.
+ */
 export async function sendTelegramText(
   chatId: number,
   text: string,
   botToken: string,
+  options?: { parseMode?: "MarkdownV2" | "HTML" | "plain" },
 ): Promise<void> {
+  const body: Record<string, unknown> = {
+    chat_id: chatId,
+    text,
+    disable_web_page_preview: true,
+  };
+  const parseMode = options?.parseMode ?? "plain";
+  if (parseMode !== "plain") body.parse_mode = parseMode;
   const res = await fetch(`${TELEGRAM_API}/bot${botToken}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text,
-      parse_mode: "MarkdownV2",
-      disable_web_page_preview: true,
-    }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     throw new Error(`Telegram send failed: ${res.status} ${await res.text()}`);

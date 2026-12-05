@@ -165,6 +165,7 @@ async function handleMessage(
       chatId,
       formatTelegramReply(result.poster, dashboardUrl),
       botToken,
+      { parseMode: "MarkdownV2" },
     );
     return;
   }
@@ -183,6 +184,7 @@ async function handleMessage(
       chatId,
       formatTelegramReply(result.poster, dashboardUrl),
       botToken,
+      { parseMode: "MarkdownV2" },
     );
     return;
   }
@@ -200,6 +202,7 @@ async function handleMessage(
       chatId,
       formatTelegramReply(result.poster, dashboardUrl),
       botToken,
+      { parseMode: "MarkdownV2" },
     );
   }
 }

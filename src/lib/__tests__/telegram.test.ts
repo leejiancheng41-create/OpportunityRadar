@@ -135,7 +135,7 @@ describe("telegram webhook POST", () => {
     state: {
       wamids: new Set<string>(),
       users: [] as Array<Record<string, unknown>>,
-      sendCalls: [] as Array<{ to: number; body: string }>,
+      sendCalls: [] as Array<{ to: number; body: string; parseMode?: string }>,
     },
   }));
 
@@ -217,9 +217,16 @@ describe("telegram webhook POST", () => {
         .mockResolvedValue({ buffer: Buffer.from("img"), mimeType: "image/jpeg" }),
       sendTelegramText: vi
         .fn()
-        .mockImplementation(async (to: number, body: string) => {
-          state.sendCalls.push({ to, body });
-        }),
+        .mockImplementation(
+          async (
+            to: number,
+            body: string,
+            _token: string,
+            options?: { parseMode?: string },
+          ) => {
+            state.sendCalls.push({ to, body, parseMode: options?.parseMode ?? "plain" } as { to: number; body: string; parseMode: string });
+          },
+        ),
     };
   });
 
@@ -285,6 +292,9 @@ describe("telegram webhook POST", () => {
     expect(state.sendCalls[0].to).toBe(123456);
     expect(state.sendCalls[0].body).toContain("/dashboard");
     expect(state.sendCalls[0].body).toContain("/timetable");
+    // Regression (2026-12-05 live): command replies must be plain text —
+    // MarkdownV2 rejects unescaped '(' in "(image)" and the send 400s.
+    expect(state.sendCalls[0].parseMode).toBe("plain");
   });
 
   it("answers /dashboard with the user's magic link and auto-creates the user", async () => {
@@ -312,6 +322,8 @@ describe("telegram webhook POST", () => {
     await settle();
     expect(state.sendCalls).toHaveLength(1);
     expect(state.sendCalls[0].body).toContain("📌 *UM Tech Jam*");
+    // The poster card IS MarkdownV2 (escaped by formatTelegramReply).
+    expect(state.sendCalls[0].parseMode).toBe("MarkdownV2");
     // Downloads the LARGEST photo size for OCR.
     expect(vi.mocked(downloadTelegramFile)).toHaveBeenCalledWith("photo-large", "bot-token");
   });
