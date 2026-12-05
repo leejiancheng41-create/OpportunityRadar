@@ -6,6 +6,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const APP_SECRET = "test-app-secret";
 
+// `after()` needs a Next.js request scope; in tests run it fire-and-forget,
+// matching production semantics (response resolves, work continues).
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: (callback: () => Promise<void>) => {
+      void callback();
+    },
+  };
+});
+
+/** Let fire-and-forget after() work settle before asserting on side effects. */
+async function settle(ms = 100): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function sign(body: string, secret = APP_SECRET): string {
   return `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 }
@@ -248,12 +265,14 @@ describe("webhook POST idempotency", () => {
     const body = webhookPayload("wamid-1", false);
     const res1 = await POST(makePostRequest(body, sign(body)));
     expect(res1.status).toBe(200);
+    await settle();
     expect(state.sendCalls).toHaveLength(1);
     expect(state.sendCalls[0].body).toContain("https://app.example.com/u/dash-token-abc");
 
     // Meta retry with the same wamid: no second reply.
     const res2 = await POST(makePostRequest(body, sign(body)));
     expect(res2.status).toBe(200);
+    await settle();
     expect(state.sendCalls).toHaveLength(1);
   });
 
@@ -286,6 +305,7 @@ describe("webhook POST idempotency", () => {
     const body = webhookPayload("wamid-3", true);
     const res = await POST(makePostRequest(body, sign(body)));
     expect(res.status).toBe(200);
+    await settle();
     expect(state.sendCalls).toHaveLength(1);
     expect(state.sendCalls[0].body).toContain("📌 *UM Tech Jam*");
     expect(state.users).toHaveLength(1); // auto-created user
@@ -303,6 +323,7 @@ describe("webhook POST idempotency", () => {
     const body = webhookPayload("wamid-fail", true);
     const res = await POST(makePostRequest(body, sign(body)));
     expect(res.status).toBe(200); // still 200 so Meta does not retry
+    await settle();
     expect(state.sendCalls).toHaveLength(1);
     expect(state.sendCalls[0].to).toBe("60123456789");
     expect(state.sendCalls[0].body).toMatch(/couldn'?t process/i);
@@ -315,6 +336,45 @@ describe("webhook POST idempotency", () => {
     const body2 = webhookPayload("wamid-fail2", true);
     const res2 = await POST(makePostRequest(body2, sign(body2)));
     expect(res2.status).toBe(200);
+    await settle();
+  });
+
+  it("acknowledges the webhook before heavy processing completes", async () => {
+    // Meta drops webhook deliveries that respond slowly; the route must
+    // return 200 immediately and run ingestion in the background.
+    const { POST } = await import("@/app/api/webhook/whatsapp/route");
+    const { analyzePoster } = await import("@/lib/analyze-poster");
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(analyzePoster).mockImplementationOnce(async () => {
+      await gate; // hold processing open until we release it
+      return {
+        poster: basePoster(),
+        extraction: {},
+        decodedQrUrl: null,
+        clash: { status: "free", conflicts: [] },
+      } as unknown as Awaited<ReturnType<typeof analyzePoster>>;
+    });
+
+    const body = webhookPayload("wamid-ack", false);
+    // text message falls through to text ingestion path (analyzePoster)
+    const payload = JSON.parse(body);
+    payload.entry[0].changes[0].value.messages[0].text = { body: "some announcement text" };
+    const heldBody = JSON.stringify(payload);
+    const t0 = Date.now();
+    const resPromise = POST(makePostRequest(heldBody, sign(heldBody)));
+    const res = await resPromise;
+    const elapsed = Date.now() - t0;
+    expect(res.status).toBe(200);
+    expect(elapsed).toBeLessThan(2000); // ack arrives while analysis is still pending
+    expect(state.sendCalls).toHaveLength(0); // nothing sent yet
+
+    release(); // let background processing finish
+    await settle(200);
+    expect(state.sendCalls).toHaveLength(1); // reply sent after ack
   });
 
   it("GET verification returns the challenge for the right token", async () => {
