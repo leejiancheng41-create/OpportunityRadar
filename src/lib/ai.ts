@@ -31,18 +31,23 @@ export const PosterExtractionSchema = z.object({
 
 export type PosterExtraction = z.infer<typeof PosterExtractionSchema>;
 
-export const TimetableExtractionSchema = z.object({
-  slots: z.array(
-    z.object({
-      course_code: z.string(),
-      course_name: z.string().nullish().default(null),
-      day_of_week: z.number().int().min(1).max(7),
-      start_time: z.string().regex(/^\d{2}:\d{2}$/),
-      end_time: z.string().regex(/^\d{2}:\d{2}$/),
-      venue: z.string().nullish().default(null),
-    }),
-  ),
-});
+export const TimetableExtractionSchema = z.preprocess(
+  // Some model runs return a bare array of slots instead of the documented
+  // { slots: [...] } wrapper — normalize both before validating.
+  (raw) => (Array.isArray(raw) ? { slots: raw } : raw),
+  z.object({
+    slots: z.array(
+      z.object({
+        course_code: z.string(),
+        course_name: z.string().nullish().default(null),
+        day_of_week: z.number().int().min(1).max(7),
+        start_time: z.string().regex(/^\d{2}:\d{2}$/),
+        end_time: z.string().regex(/^\d{2}:\d{2}$/),
+        venue: z.string().nullish().default(null),
+      }),
+    ),
+  }),
+);
 
 export type TimetableExtraction = z.infer<typeof TimetableExtractionSchema>;
 
@@ -169,6 +174,9 @@ Rules:
 - course_code: e.g. "WIA2007". course_name: e.g. "Mobile App Dev Lab" or null.
 - Include lecture, lab, and tutorial slots. Skip empty cells, breaks, and lunch rows.
 - If times are ambiguous or missing, skip that slot rather than guessing.
+
+Return exactly this JSON shape (an object with a "slots" array, never a bare array):
+{"slots":[{"course_code":"WIA2007","course_name":"Mobile App Dev Lab","day_of_week":4,"start_time":"14:00","end_time":"16:00","venue":"Lab 3"}]}
 
 ${"{nowContext}"}`;
 

@@ -172,6 +172,39 @@ describe("extractTimetableFromImage", () => {
     expect(result.slots[0].day_of_week).toBe(4);
   });
 
+  it("accepts a bare array of slots when Gemini omits the wrapper object", async () => {
+    // Reproduced live 2026-12-05: Gemini returned a top-level JSON array
+    // for a timetable screenshot, not { slots: [...] }.
+    mockGenerateContent.mockResolvedValue(
+      geminiJsonResponse([
+        {
+          course_code: "CPT111",
+          course_name: "Lecture",
+          day_of_week: 1,
+          start_time: "08:00",
+          end_time: "10:00",
+          venue: "K2 DK5",
+        },
+        {
+          course_code: "WIA2007",
+          course_name: "Lab",
+          day_of_week: 2,
+          start_time: "10:00",
+          end_time: "12:00",
+          venue: "Lab 3",
+        },
+      ]),
+    );
+
+    const result = await extractTimetableFromImage({
+      imageBuffer: Buffer.from("tt"),
+      nowIso: NOW,
+    });
+    expect(result.slots).toHaveLength(2);
+    expect(result.slots[0].course_code).toBe("CPT111");
+    expect(result.slots[1].start_time).toBe("10:00");
+  });
+
   it("rejects out-of-range day_of_week", async () => {
     mockGenerateContent.mockResolvedValue(
       geminiJsonResponse({
