@@ -43,6 +43,7 @@ function makeUser(overrides: Partial<UserRow> = {}): UserRow {
   return {
     id: "11111111-1111-1111-1111-111111111111",
     whatsapp_phone: null,
+    telegram_chat_id: null,
     dashboard_token: "demojudge2026",
     full_name: "Aisyah Lim",
     matric_no: null,

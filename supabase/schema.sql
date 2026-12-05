@@ -8,6 +8,7 @@ create extension if not exists "pgcrypto";
 create table if not exists public.users (
   id uuid primary key default gen_random_uuid(),
   whatsapp_phone text unique, -- E.164 digits only, e.g. '60123456789'
+  telegram_chat_id text unique, -- Telegram chat tag, e.g. 'tg:123456789'
   dashboard_token text unique not null default encode(gen_random_bytes(16), 'hex'),
   full_name text,
   matric_no text,
@@ -40,7 +41,7 @@ create index if not exists idx_timetable_user_day
 create table if not exists public.posters (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references public.users(id) on delete cascade, -- nullable for /demo anonymous tests
-  source text not null check (source in ('whatsapp', 'web', 'demo')),
+  source text not null check (source in ('whatsapp', 'telegram', 'web', 'demo')),
   image_url text,
   raw_caption text,
 
