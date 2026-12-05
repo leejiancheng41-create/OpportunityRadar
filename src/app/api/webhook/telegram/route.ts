@@ -175,7 +175,7 @@ async function handleMessage(
     const { buffer, mimeType } = await downloadFileSafely(message.document.file_id, botToken);
     const result = await analyzePoster({
       imageBuffer: buffer,
-      mimeType: message.document.mime_type,
+      mimeType: mimeType ?? message.document.mime_type,
       caption: message.caption ?? null,
       dashboardToken: user.dashboard_token,
       source: "telegram",

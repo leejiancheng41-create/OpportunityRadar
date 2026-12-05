@@ -130,6 +130,22 @@ describe("formatTelegramReply", () => {
   });
 });
 
+describe("sniffImageMimeType", () => {
+  it("detects PNG, JPEG, GIF, and WebP from magic bytes", async () => {
+    const { sniffImageMimeType } = await import("@/lib/telegram");
+    expect(sniffImageMimeType(Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"))).toBe("image/png");
+    expect(sniffImageMimeType(Buffer.from("ffd8ffe000104a464946", "hex"))).toBe("image/jpeg");
+    expect(sniffImageMimeType(Buffer.from("4749463839610100", "hex"))).toBe("image/gif");
+    expect(sniffImageMimeType(Buffer.from("524946461000000057454250", "hex"))).toBe("image/webp");
+  });
+
+  it("returns null for unrecognized bytes", async () => {
+    const { sniffImageMimeType } = await import("@/lib/telegram");
+    expect(sniffImageMimeType(Buffer.from("hello world!"))).toBeNull();
+    expect(sniffImageMimeType(Buffer.alloc(4))).toBeNull();
+  });
+});
+
 describe("telegram webhook POST", () => {
   const { state } = vi.hoisted(() => ({
     state: {
