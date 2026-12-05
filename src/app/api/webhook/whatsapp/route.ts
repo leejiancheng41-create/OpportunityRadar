@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { NextRequest, NextResponse } from "next/server";
 
 import { analyzePoster } from "@/lib/analyze-poster";
@@ -87,30 +88,35 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  // Meta drops webhook deliveries that respond slowly (sub-second expected);
+  // media download + Gemini analysis takes 10s+. Acknowledge immediately and
+  // run ingestion after the response has been flushed.
   for (const message of messages) {
-    try {
-      await handleMessages(message, { accessToken, phoneNumberId });
-    } catch (error) {
-      console.error(
-        "[wa-webhook] message handling failed:",
-        error instanceof Error ? error.message : error,
-      );
-      // The user must never be left in silence: with the route always
-      // returning 200, Meta will not retry, so tell them to resend now.
+    after(async () => {
       try {
-        await sendWhatsAppText(
-          message.from,
-          "😔 Sorry, I couldn't process that message — please try again in a moment. If it keeps failing, type help.",
-          accessToken,
-          phoneNumberId,
-        );
-      } catch (sendError) {
+        await handleMessages(message, { accessToken, phoneNumberId });
+      } catch (error) {
         console.error(
-          "[wa-webhook] fallback reply failed:",
-          sendError instanceof Error ? sendError.message : sendError,
+          "[wa-webhook] message handling failed:",
+          error instanceof Error ? error.message : error,
         );
+        // The user must never be left in silence: with the route always
+        // returning 200, Meta will not retry, so tell them to resend now.
+        try {
+          await sendWhatsAppText(
+            message.from,
+            "😔 Sorry, I couldn't process that message — please try again in a moment. If it keeps failing, type help.",
+            accessToken,
+            phoneNumberId,
+          );
+        } catch (sendError) {
+          console.error(
+            "[wa-webhook] fallback reply failed:",
+            sendError instanceof Error ? sendError.message : sendError,
+          );
+        }
       }
-    }
+    });
   }
   return NextResponse.json({ ok: true });
 }
