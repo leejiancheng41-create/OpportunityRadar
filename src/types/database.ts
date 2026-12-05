@@ -9,7 +9,7 @@ export type PosterCategory =
   | "internship"
   | "other";
 
-export type PosterSource = "whatsapp" | "web" | "demo";
+export type PosterSource = "whatsapp" | "telegram" | "web" | "demo";
 
 export type ClashStatus = "free" | "clash" | "unknown";
 
@@ -18,6 +18,7 @@ export type TriageStatus = "inbox" | "saved" | "registered" | "passed";
 export interface UserRow {
   id: string;
   whatsapp_phone: string | null;
+  telegram_chat_id: string | null;
   dashboard_token: string;
   full_name: string | null;
   matric_no: string | null;

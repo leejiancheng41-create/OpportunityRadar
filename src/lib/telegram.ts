@@ -1,0 +1,136 @@
+import { DateTime } from "luxon";
+
+import { buildGoogleCalendarUrl } from "@/lib/calendar";
+import { countdownTo, formatMyDateTime } from "@/lib/format";
+
+const TELEGRAM_API = "https://api.telegram.org";
+
+/**
+ * Telegram sends a constant `X-Telegram-Bot-Api-Secret-Token` header on every
+ * webhook update once configured — a single comparison against our env value.
+ */
+export function verifyTelegramSecretToken(
+  provided: string | null,
+  expected: string,
+): boolean {
+  return Boolean(provided) && provided === expected;
+}
+
+/** Download a Telegram file (photo/document) via getFile + the file path. */
+export async function downloadTelegramFile(
+  fileId: string,
+  botToken: string,
+): Promise<{ buffer: Buffer; mimeType: string | null }> {
+  const metaRes = await fetch(
+    `${TELEGRAM_API}/bot${botToken}/getFile?file_id=${encodeURIComponent(fileId)}`,
+  );
+  if (!metaRes.ok) {
+    throw new Error(
+      `Telegram getFile failed: ${metaRes.status} ${await metaRes.text()}`,
+    );
+  }
+  const meta = (await metaRes.json()) as {
+    ok?: boolean;
+    result?: { file_path?: string };
+  };
+  const filePath = meta.result?.file_path;
+  if (!filePath) throw new Error("Telegram getFile response missing file_path");
+
+  const binaryRes = await fetch(`${TELEGRAM_API}/file/bot${botToken}/${filePath}`);
+  if (!binaryRes.ok) {
+    throw new Error(`Telegram file fetch failed: ${binaryRes.status}`);
+  }
+  const buffer = Buffer.from(await binaryRes.arrayBuffer());
+  const mimeType = binaryRes.headers.get("content-type");
+  return { buffer, mimeType };
+}
+
+/** Send a text message via sendMessage with MarkdownV2-safe escaping. */
+export async function sendTelegramText(
+  chatId: number,
+  text: string,
+  botToken: string,
+): Promise<void> {
+  const res = await fetch(`${TELEGRAM_API}/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: "MarkdownV2",
+      disable_web_page_preview: true,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Telegram send failed: ${res.status} ${await res.text()}`);
+  }
+}
+
+const DASH = "─────────────────";
+
+/** Escape characters with special meaning in Telegram MarkdownV2. */
+export function escapeTelegramMarkdownV2(text: string): string {
+  return text.replace(/[_*[\]()~`>#+\-=|{}.!\\]/g, "\\$&");
+}
+
+/**
+ * Crisp, scannable Telegram reply (spec 4.5 template adapted). Never throws —
+ * missing fields degrade to "Not stated" lines.
+ */
+export function formatTelegramReply(
+  poster: {
+    title: string;
+    event_start?: string | null;
+    registration_deadline?: string | null;
+    primary_action_url?: string | null;
+    clash_status?: string | null;
+    clash_details?: Array<{ course_code: string; start_time: string; end_time: string }> | null;
+  },
+  dashboardUrl: string,
+  nowIso?: string,
+): string {
+  const esc = escapeTelegramMarkdownV2;
+  const lines: string[] = [];
+  lines.push(`📌 *${esc(poster.title)}*`);
+  lines.push(`🗓️ Event: ${esc(formatMyDateTime(poster.event_start))}`);
+  lines.push(clashLine(poster));
+  lines.push(`⏰ Closes: ${deadlineLine(poster.registration_deadline, nowIso)}`);
+  const url = poster.primary_action_url ?? "No QR/link found on poster";
+  lines.push(`🔗 Register: ${/https?:\/\//.test(url) ? url : esc(url)}`);
+  const gcalUrl = buildGoogleCalendarUrl(
+    poster as unknown as Parameters<typeof buildGoogleCalendarUrl>[0],
+  );
+  if (gcalUrl) lines.push(`📅 Set Alert: ${gcalUrl}`);
+  lines.push(DASH);
+  lines.push(`🌐 Dashboard: ${dashboardUrl}`);
+  return lines.join("\n");
+}
+
+function clashLine(poster: {
+  clash_status?: string | null;
+  clash_details?: Array<{ course_code: string; start_time: string; end_time: string }> | null;
+}): string {
+  if (poster.clash_status === "clash" && poster.clash_details?.length) {
+    const first = poster.clash_details[0];
+    return `⚠️ Clashes with ${escapeTelegramMarkdownV2(
+      `${first.course_code} (${first.start_time.slice(0, 5)}–${first.end_time.slice(0, 5)})`,
+    )}`;
+  }
+  if (poster.clash_status === "free") return "✅ Free — no class clash!";
+  return "ℹ️ Upload your timetable to check clashes";
+}
+
+function deadlineLine(
+  deadlineIso: string | null | undefined,
+  nowIso?: string,
+): string {
+  if (!deadlineIso) return "Not stated";
+  const formatted = formatMyDateTime(deadlineIso);
+  if (formatted === "Not stated") return "Not stated";
+  const now = nowIso
+    ? DateTime.fromISO(nowIso, { setZone: true })
+    : DateTime.now();
+  const countdown = countdownTo(deadlineIso, now);
+  if (countdown.label === "No deadline stated") return "Not stated";
+  return escapeTelegramMarkdownV2(`${formatted} (${countdown.label})`);
+}

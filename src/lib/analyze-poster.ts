@@ -16,7 +16,7 @@ export interface AnalyzePosterInput {
   /** Dashboard token of the submitting user; null for anonymous /demo usage. */
   dashboardToken?: string | null;
   /** Source label stored on the poster row. */
-  source?: "whatsapp" | "web" | "demo";
+  source?: "whatsapp" | "telegram" | "web" | "demo";
   nowIso?: string;
 }
 
