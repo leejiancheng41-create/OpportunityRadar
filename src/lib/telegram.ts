@@ -73,9 +73,10 @@ export function sniffImageMimeType(buffer: Buffer): string | null {
 }
 
 /**
- * Send a text message via sendMessage. `parseMode: "MarkdownV2"` requires the
- * text to be escaped with escapeTelegramMarkdownV2 (the poster card does);
- * command replies and fallbacks use plain text.
+ * Send a text message via sendMessage. All current senders use plain text:
+ * `parseMode` stays available, but MarkdownV2 demands escaping every
+ * reserved character (`!`, `(`, `.`, …) and one miss makes Telegram reject
+ * the whole send (observed live). URLs are auto-linked by Telegram anyway.
  */
 export async function sendTelegramText(
   chatId: number,
@@ -102,14 +103,12 @@ export async function sendTelegramText(
 
 const DASH = "─────────────────";
 
-/** Escape characters with special meaning in Telegram MarkdownV2. */
-export function escapeTelegramMarkdownV2(text: string): string {
-  return text.replace(/[_*[\]()~`>#+\-=|{}.!\\]/g, "\\$&");
-}
-
 /**
- * Crisp, scannable Telegram reply (spec 4.5 template adapted). Never throws —
- * missing fields degrade to "Not stated" lines.
+ * Crisp, scannable Telegram reply (spec 4.5 template adapted), PLAIN text —
+ * no MarkdownV2. Bold formatting is not worth the escaping footgun: Gemini
+ * titles freely contain `!`, `(`, `.`, etc. and one missed escape makes
+ * Telegram reject the entire sendMessage (observed live twice). Never
+ * throws — missing fields degrade to "Not stated" lines.
  */
 export function formatTelegramReply(
   poster: {
@@ -123,14 +122,12 @@ export function formatTelegramReply(
   dashboardUrl: string,
   nowIso?: string,
 ): string {
-  const esc = escapeTelegramMarkdownV2;
   const lines: string[] = [];
-  lines.push(`📌 *${esc(poster.title)}*`);
-  lines.push(`🗓️ Event: ${esc(formatMyDateTime(poster.event_start))}`);
+  lines.push(`📌 ${poster.title}`);
+  lines.push(`🗓️ Event: ${formatMyDateTime(poster.event_start)}`);
   lines.push(clashLine(poster));
   lines.push(`⏰ Closes: ${deadlineLine(poster.registration_deadline, nowIso)}`);
-  const url = poster.primary_action_url ?? "No QR/link found on poster";
-  lines.push(`🔗 Register: ${/https?:\/\//.test(url) ? url : esc(url)}`);
+  lines.push(`🔗 Register: ${poster.primary_action_url ?? "No QR/link found on poster"}`);
   const gcalUrl = buildGoogleCalendarUrl(
     poster as unknown as Parameters<typeof buildGoogleCalendarUrl>[0],
   );
@@ -146,9 +143,7 @@ function clashLine(poster: {
 }): string {
   if (poster.clash_status === "clash" && poster.clash_details?.length) {
     const first = poster.clash_details[0];
-    return `⚠️ Clashes with ${escapeTelegramMarkdownV2(
-      `${first.course_code} (${first.start_time.slice(0, 5)}–${first.end_time.slice(0, 5)})`,
-    )}`;
+    return `⚠️ Clashes with ${first.course_code} (${first.start_time.slice(0, 5)}–${first.end_time.slice(0, 5)})`;
   }
   if (poster.clash_status === "free") return "✅ Free — no class clash!";
   return "ℹ️ Upload your timetable to check clashes";
@@ -166,5 +161,5 @@ function deadlineLine(
     : DateTime.now();
   const countdown = countdownTo(deadlineIso, now);
   if (countdown.label === "No deadline stated") return "Not stated";
-  return escapeTelegramMarkdownV2(`${formatted} (${countdown.label})`);
+  return `${formatted} (${countdown.label})`;
 }

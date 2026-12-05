@@ -58,44 +58,31 @@ describe("verifyTelegramSecretToken", () => {
   });
 });
 
-describe("escapeTelegramMarkdownV2", () => {
-  it("escapes all MarkdownV2 special characters", async () => {
-    const { escapeTelegramMarkdownV2 } = await import("@/lib/telegram");
-    const escaped = escapeTelegramMarkdownV2("a_b*c[d](e)~f`g>h#+i-j=k|l.m!n\\o");
-    expect(escaped).toBe(
-      "a\\_b\\*c\\[d\\]\\(e\\)\\~f\\`g\\>h\\#\\+i\\-j\\=k\\|l\\.m\\!n\\\\o",
-    );
-  });
-
-  it("leaves plain text unchanged", async () => {
-    const { escapeTelegramMarkdownV2 } = await import("@/lib/telegram");
-    expect(escapeTelegramMarkdownV2("plain text 123")).toBe("plain text 123");
-  });
-});
-
 describe("formatTelegramReply", () => {
   it("renders the full template with clash, deadline countdown, QR and gcal link", async () => {
     const { formatTelegramReply } = await import("@/lib/telegram");
     const reply = formatTelegramReply(basePoster(), "https://app.example.com/u/tok", NOW);
 
-    expect(reply).toContain("📌 *UM Tech Jam*");
+    expect(reply).toContain("📌 UM Tech Jam");
     expect(reply).toContain("🗓️ Event: Thu 10 Dec, 2:30 PM");
-    expect(reply).toContain("⚠️ Clashes with WIA2007 \\(14:00–16:00\\)");
-    expect(reply).toContain("⏰ Closes: Tue 8 Dec, 11:59 PM \\(");
-    expect(reply).toContain("left\\)");
+    expect(reply).toContain("⚠️ Clashes with WIA2007 (14:00–16:00)");
+    expect(reply).toContain("⏰ Closes: Tue 8 Dec, 11:59 PM (");
+    expect(reply).toContain("left)");
     expect(reply).toContain("🔗 Register: https://forms.example.com/register");
     expect(reply).toContain("📅 Set Alert: https://calendar.google.com/calendar/render");
     expect(reply).toContain("🌐 Dashboard: https://app.example.com/u/tok");
   });
 
-  it("escapes MarkdownV2 special characters in the title", async () => {
+  it("keeps special characters raw (plain text — no MarkdownV2 escaping)", async () => {
     const { formatTelegramReply } = await import("@/lib/telegram");
+    // Regression (2026-12-05 live): unescaped '!' in a MarkdownV2 card made
+    // Telegram reject the whole send. The card is now plain text.
     const reply = formatTelegramReply(
       basePoster({ title: "C++ Workshop (2026)!" }),
       "https://app.example.com/u/tok",
       NOW,
     );
-    expect(reply).toContain("📌 *C\\+\\+ Workshop \\(2026\\)\\!*");
+    expect(reply).toContain("📌 C++ Workshop (2026)!");
   });
 
   it("shows the free line when no clash", async () => {
@@ -337,9 +324,10 @@ describe("telegram webhook POST", () => {
     expect(res.status).toBe(200);
     await settle();
     expect(state.sendCalls).toHaveLength(1);
-    expect(state.sendCalls[0].body).toContain("📌 *UM Tech Jam*");
-    // The poster card IS MarkdownV2 (escaped by formatTelegramReply).
-    expect(state.sendCalls[0].parseMode).toBe("MarkdownV2");
+    expect(state.sendCalls[0].body).toContain("📌 UM Tech Jam");
+    // Regression (2026-12-05 live): the card is plain text — any MarkdownV2
+    // mode made Telegram reject unreserved chars like '!' in titles.
+    expect(state.sendCalls[0].parseMode).toBe("plain");
     // Downloads the LARGEST photo size for OCR.
     expect(vi.mocked(downloadTelegramFile)).toHaveBeenCalledWith("photo-large", "bot-token");
   });
@@ -354,7 +342,7 @@ describe("telegram webhook POST", () => {
     expect(res.status).toBe(200);
     await settle();
     expect(state.sendCalls).toHaveLength(1);
-    expect(state.sendCalls[0].body).toContain("📌 *UM Tech Jam*");
+    expect(state.sendCalls[0].body).toContain("📌 UM Tech Jam");
   });
 
   it("runs plain text through the announcement pipeline", async () => {
@@ -365,7 +353,7 @@ describe("telegram webhook POST", () => {
     expect(res.status).toBe(200);
     await settle();
     expect(state.sendCalls).toHaveLength(1);
-    expect(state.sendCalls[0].body).toContain("📌 *UM Tech Jam*");
+    expect(state.sendCalls[0].body).toContain("📌 UM Tech Jam");
     expect(vi.mocked(analyzePoster)).toHaveBeenCalledWith(
       expect.objectContaining({ caption: "Hackathon this Sat, register at example.com", source: "telegram" }),
     );
