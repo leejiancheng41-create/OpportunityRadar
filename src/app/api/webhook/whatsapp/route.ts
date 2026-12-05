@@ -95,6 +95,21 @@ export async function POST(request: NextRequest) {
         "[wa-webhook] message handling failed:",
         error instanceof Error ? error.message : error,
       );
+      // The user must never be left in silence: with the route always
+      // returning 200, Meta will not retry, so tell them to resend now.
+      try {
+        await sendWhatsAppText(
+          message.from,
+          "😔 Sorry, I couldn't process that message — please try again in a moment. If it keeps failing, type help.",
+          accessToken,
+          phoneNumberId,
+        );
+      } catch (sendError) {
+        console.error(
+          "[wa-webhook] fallback reply failed:",
+          sendError instanceof Error ? sendError.message : sendError,
+        );
+      }
     }
   }
   return NextResponse.json({ ok: true });

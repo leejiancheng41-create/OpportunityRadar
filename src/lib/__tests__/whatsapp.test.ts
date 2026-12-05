@@ -291,6 +291,32 @@ describe("webhook POST idempotency", () => {
     expect(state.users).toHaveLength(1); // auto-created user
   });
 
+  it("replies with a fallback message when poster analysis fails", async () => {
+    const { POST } = await import("@/app/api/webhook/whatsapp/route");
+    const { analyzePoster } = await import("@/lib/analyze-poster");
+    const { sendWhatsAppText } = await import("@/lib/whatsapp");
+
+    vi.mocked(analyzePoster).mockRejectedValueOnce(
+      new Error("Gemini 500: model overloaded"),
+    );
+
+    const body = webhookPayload("wamid-fail", true);
+    const res = await POST(makePostRequest(body, sign(body)));
+    expect(res.status).toBe(200); // still 200 so Meta does not retry
+    expect(state.sendCalls).toHaveLength(1);
+    expect(state.sendCalls[0].to).toBe("60123456789");
+    expect(state.sendCalls[0].body).toMatch(/couldn'?t process/i);
+    expect(state.sendCalls[0].body).toMatch(/try again/i);
+
+    // The fallback send itself must not crash the route.
+    vi.mocked(sendWhatsAppText).mockRejectedValueOnce(
+      new Error("WhatsApp send failed: 500"),
+    );
+    const body2 = webhookPayload("wamid-fail2", true);
+    const res2 = await POST(makePostRequest(body2, sign(body2)));
+    expect(res2.status).toBe(200);
+  });
+
   it("GET verification returns the challenge for the right token", async () => {
     const { GET } = await import("@/app/api/webhook/whatsapp/route");
 
