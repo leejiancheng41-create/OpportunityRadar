@@ -311,10 +311,17 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 GEMINI_API_KEY=your-gemini-api-key
 
 # Meta WhatsApp Cloud API (Free Developer Test Number)
+# ⚠️ M7: Meta restricted the business account (automation flag, review pending) —
+# sends fail 131031 "Business Account locked". Route kept intact for salvage.
 WHATSAPP_ACCESS_TOKEN=your-permanent-system-user-token
 WHATSAPP_PHONE_NUMBER_ID=your-test-phone-number-id
 WHATSAPP_VERIFY_TOKEN=choose-any-random-secret-string
 WHATSAPP_APP_SECRET=your-meta-app-secret
+
+# Telegram Bot (M7 live chat channel — no business verification required)
+# Create via @BotFather /newbot; webhook auto-set with the secret token.
+TELEGRAM_BOT_TOKEN=123456789:AA-your-bot-token
+TELEGRAM_WEBHOOK_SECRET=choose-any-random-secret-string
 
 # Optional Free Email Reminders (Resend + GitHub Actions Cron)
 RESEND_API_KEY=re_xxxxxxxxx
@@ -337,11 +344,17 @@ Do these manual setup steps once (ILMUCode cannot click web dashboards for you):
 2. **Supabase:** Create free project → run `supabase/schema.sql` → create public storage bucket named `posters` → copy URL, Anon Key, Service Role Key.
 3. **Google AI Studio:** Visit `aistudio.google.com` → create free API key for Gemini 2.5 Flash.
 4. **Vercel:** Import your GitHub repo → paste env vars → deploy to get a live HTTPS URL (required by Meta for webhooks!).
-5. **Meta WhatsApp Cloud API (RM 0.00):**
+5. **Meta WhatsApp Cloud API (RM 0.00)** — ⚠️ **M7 status: blocked.** Meta restricted the business account ("automation that doesn't follow our rules"); outbound sends fail with 131031 until the review succeeds. The `/api/webhook/whatsapp` route is fully built and kept for salvage. Setup when it works:
    - Go to `developers.facebook.com` → Create App (**Other → Business**) → add **WhatsApp** product.
    - Under **WhatsApp → API Setup**, copy `Phone number ID` and add up to **5 real phone numbers** (yourself + 1–4 uni friends) under "Manage phone number list" (verify via WhatsApp OTP).
    - Under **Business Settings → System Users**, create an Admin System User → generate a **permanent token** with `whatsapp_business_messaging` + `whatsapp_business_management` permissions (so it doesn't expire in 24h).
    - Under **WhatsApp → Configuration**, set Webhook URL to `https://<your-vercel-domain>/api/webhook/whatsapp`, Verify Token to your `WHATSAPP_VERIFY_TOKEN`, and subscribe to the **`messages`** webhook field.
+5b. **Telegram Bot (M7 live channel, RM 0.00):**
+   - In Telegram, message **@BotFather** → `/newbot` → pick a name and a `…bot` username → copy the token into `TELEGRAM_BOT_TOKEN`.
+   - Generate a random `TELEGRAM_WEBHOOK_SECRET`.
+   - Register the webhook once:
+     `curl -X POST https://api.telegram.org/bot<TOKEN>/setWebhook -H 'Content-Type: application/json' -d '{"url":"https://<your-vercel-domain>/api/webhook/telegram","secret_token":"<SECRET>","allowed_updates":["message"]}'`
+   - Users message the bot directly; no recipient whitelisting or business verification needed.
 6. **Google Cloud OAuth Client (only needed for Milestone 6 — optional):**
    - Go to `console.cloud.google.com` → create a project → **APIs & Services → Library** → enable **Google Calendar API**.
    - **OAuth consent screen:** External → add app name, support email; add the `.../auth/calendar.events` and `.../auth/calendar.readonly` scopes; while in **Testing** mode, add yourself (and test users) under **Test users**.
