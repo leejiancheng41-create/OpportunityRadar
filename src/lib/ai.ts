@@ -5,19 +5,42 @@ import { MY_TIMEZONE } from "@/lib/clash";
 
 // ─── Zod output schemas (spec 4.2) ───────────────────────────────────────────
 
+const KNOWN_CATEGORIES = [
+  "hackathon",
+  "gig",
+  "scholarship",
+  "workshop",
+  "competition",
+  "internship",
+  "other",
+] as const;
+
 // `.nullish()` tolerates models omitting optional keys entirely instead of
 // sending explicit nulls (gemini-3.5-flash-lite does this intermittently).
 export const PosterExtractionSchema = z.object({
   title: z.string(),
-  category: z.enum([
-    "hackathon",
-    "gig",
-    "scholarship",
-    "workshop",
-    "competition",
-    "internship",
-    "other",
-  ]),
+  // Gemini occasionally answers outside the enum (e.g. "seminar", "event",
+  // uppercase variants). Coerce instead of failing the whole analysis.
+  category: z.preprocess(
+    (raw) => {
+      if (typeof raw !== "string") return raw;
+      const normalized = raw.trim().toLowerCase();
+      return KNOWN_CATEGORIES.includes(
+        normalized as (typeof KNOWN_CATEGORIES)[number],
+      )
+        ? normalized
+        : "other";
+    },
+    z.enum([
+      "hackathon",
+      "gig",
+      "scholarship",
+      "workshop",
+      "competition",
+      "internship",
+      "other",
+    ]),
+  ),
   organizer: z.string().nullish().default(null),
   summary: z.string(),
   event_start_iso: z.string().nullish().default(null),

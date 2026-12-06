@@ -50,14 +50,42 @@ describe("PosterExtractionSchema", () => {
     expect(parsed.title).toBe("UM Tech Jam");
   });
 
-  it("rejects an unknown category", () => {
-    expect(() =>
-      PosterExtractionSchema.parse({
-        title: "x",
-        category: "bootcamp",
-        summary: "",
-      }),
-    ).toThrow();
+  it("coerces an unrecognized category to 'other' (live Gemini 500 regression)", () => {
+    // Reproduced live 2026-12-06 on production: Gemini occasionally answered
+    // "bootcamp"/"seminar" etc. and the strict enum failed the whole request.
+    const parsed = PosterExtractionSchema.parse({
+      title: "x",
+      category: "bootcamp",
+      summary: "",
+    });
+    expect(parsed.category).toBe("other");
+  });
+
+  it("maps an unrecognized category to 'other' instead of failing", () => {
+    const parsed = PosterExtractionSchema.parse({
+      title: "x",
+      category: "seminar",
+      summary: "",
+    });
+    expect(parsed.category).toBe("other");
+  });
+
+  it("maps an empty-string category to 'other'", () => {
+    const parsed = PosterExtractionSchema.parse({
+      title: "x",
+      category: "",
+      summary: "",
+    });
+    expect(parsed.category).toBe("other");
+  });
+
+  it("preserves a recognized category unchanged", () => {
+    const parsed = PosterExtractionSchema.parse({
+      title: "x",
+      category: "GIG",
+      summary: "",
+    });
+    expect(parsed.category).toBe("gig");
   });
 });
 
