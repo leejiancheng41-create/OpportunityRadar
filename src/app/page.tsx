@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, GraduationCap, Link2, Loader2, Radar, UploadCloud, Zap } from "lucide-react";
+import { CalendarClock, GraduationCap, Link2, Loader2, Radar, Sparkles, UploadCloud, Zap } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
@@ -39,15 +39,14 @@ export default function HomePage() {
     setPreviewUrl(URL.createObjectURL(picked));
   }, []);
 
-  async function analyze() {
-    if (!file) return;
+  async function analyzeFile(file: File, captionText: string) {
     setLoading(true);
     setError(null);
     setPoster(null);
     try {
       const formData = new FormData();
       formData.append("file", file);
-      if (caption.trim()) formData.append("caption", caption.trim());
+      if (captionText.trim()) formData.append("caption", captionText.trim());
 
       const response = await fetch("/api/posters/analyze", {
         method: "POST",
@@ -61,6 +60,32 @@ export default function HomePage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analysis failed");
     } finally {
+      setLoading(false);
+    }
+  }
+
+  function analyze() {
+    if (!file) return;
+    void analyzeFile(file, caption);
+  }
+
+  /** M8 judge demo: 1-tap sample poster — no image hunting required. */
+  async function trySample() {
+    setLoading(true);
+    setError(null);
+    setPoster(null);
+    try {
+      const response = await fetch("/samples/poster-usm-vhack.jpg");
+      if (!response.ok) throw new Error("Could not load the sample poster.");
+      const blob = await response.blob();
+      const sampleFile = new File([blob], "poster-usm-vhack.jpg", {
+        type: "image/jpeg",
+      });
+      setFile(sampleFile);
+      setPreviewUrl(URL.createObjectURL(blob));
+      await analyzeFile(sampleFile, caption);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sample failed");
       setLoading(false);
     }
   }
@@ -178,7 +203,7 @@ export default function HomePage() {
       <button
         onClick={analyze}
         disabled={!file || loading}
-        className="mt-5 inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-accent-foreground transition-colors duration-fast hover:opacity-90 active:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        className="mt-5 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-accent-foreground transition-colors duration-fast hover:opacity-90 active:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {loading ? (
           <>
@@ -187,6 +212,25 @@ export default function HomePage() {
           </>
         ) : (
           "Analyze Poster"
+        )}
+      </button>
+
+      {/* M8: 1-tap judge demo — sample poster runs the live pipeline with zero setup. */}
+      <button
+        onClick={() => void trySample()}
+        disabled={loading}
+        className="mt-3 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-primary bg-card px-4 text-sm font-bold text-primary transition-colors duration-fast hover:bg-primary-soft active:bg-primary-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        {loading && !file ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Running sample…
+          </>
+        ) : (
+          <>
+            <Sparkles className="h-4 w-4" aria-hidden />
+            Try Sample Malaysian Poster
+          </>
         )}
       </button>
 
