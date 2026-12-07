@@ -84,6 +84,52 @@ function getAi(): GoogleGenAI {
   return new GoogleGenAI({ apiKey });
 }
 
+/**
+ * gemini-3.5-flash-lite intermittently answers 503 "high demand" /
+ * 429 rate-limit spikes (observed live in M7 and M8). Those are transient —
+ * retry with backoff instead of failing the whole poster analysis.
+ */
+const TRANSIENT_STATUS = new Set([429, 500, 503]);
+
+function isTransientError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message;
+  if (/"code"\s*:\s*(429|500|503)/.test(message)) return true;
+  if (/\b(429|503)\b/.test(message) && /rate|demand|overload|unavailable/i.test(message)) {
+    return true;
+  }
+  return /high demand|model overloaded|UNAVAILABLE/.test(message);
+}
+
+const MAX_GEMINI_ATTEMPTS = 3;
+const RETRY_BASE_DELAY_MS = 1000;
+
+async function generateContentWithRetry(
+  ai: GoogleGenAI,
+  params: Parameters<GoogleGenAI["models"]["generateContent"]>[0],
+): Promise<Awaited<ReturnType<GoogleGenAI["models"]["generateContent"]>>> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= MAX_GEMINI_ATTEMPTS; attempt++) {
+    try {
+      return await ai.models.generateContent(params);
+    } catch (error) {
+      lastError = error;
+      if (attempt === MAX_GEMINI_ATTEMPTS || !isTransientError(error)) {
+        if (isTransientError(error) && error instanceof Error) {
+          throw new Error(
+            `Gemini overloaded after ${MAX_GEMINI_ATTEMPTS} attempts: ${error.message.slice(0, 200)}`,
+            { cause: error },
+          );
+        }
+        throw error;
+      }
+      // 1s, 2s backoff before retrying transient failures.
+      await new Promise((resolve) => setTimeout(resolve, RETRY_BASE_DELAY_MS * attempt));
+    }
+  }
+  throw lastError;
+}
+
 /** If only a start time is known, default the end to start + 2h (spec 4.2). */
 function applyDefaultEventEnd(extraction: PosterExtraction): PosterExtraction {
   if (
@@ -165,7 +211,7 @@ export async function extractPosterFromImageOrText(
     throw new Error("extractPosterFromImageOrText requires an image and/or caption");
   }
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithRetry(ai, {
     model: GEMINI_MODEL,
     contents,
     config: {
@@ -216,7 +262,7 @@ export async function extractTimetableFromImage(
   const ai = getAi();
   const prompt = TIMETABLE_PROMPT.replace("{nowContext}", nowContext(input.nowIso));
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithRetry(ai, {
     model: GEMINI_MODEL,
     contents: [
       {
