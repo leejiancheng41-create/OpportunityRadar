@@ -445,7 +445,15 @@ export default function HomePage() {
       </section>
 
       <footer className="mt-auto pt-10 text-center text-xs text-muted-foreground">
-        Built for Malaysian uni students · Asia/Kuala_Lumpur
+        <p>Built for Malaysian uni students · Asia/Kuala_Lumpur</p>
+        <p className="mt-2">
+          <Link
+            href="/privacy"
+            className="min-h-[44px] inline-flex items-center font-semibold text-primary underline-offset-4 hover:underline"
+          >
+            Privacy Policy
+          </Link>
+        </p>
       </footer>
     </div>
   );
