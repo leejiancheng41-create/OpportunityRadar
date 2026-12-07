@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, PencilLine } from "lucide-react";
+import { CalendarPlus, PencilLine, Radar, Send } from "lucide-react";
 import { useState } from "react";
 
 import { AddToGcalButton } from "@/components/AddToGcalButton";
@@ -9,6 +9,27 @@ import { EditDateModal, type DateOverrides } from "@/components/EditDateModal";
 import { PosterAnalysisCard } from "@/components/PosterAnalysisCard";
 import { buildGoogleCalendarUrl } from "@/lib/calendar";
 import type { PosterRow, TimetableSlotRow, TriageStatus, UserRow } from "@/types/database";
+
+const TELEGRAM_BOT_URL = "https://t.me/OpportunityRadarTelegram_bot";
+
+const EMPTY_STATE: Record<Filter, { title: string; body: string }> = {
+  inbox: {
+    title: "Nothing new right now",
+    body: "Forward any campus poster to the Telegram bot and the structured card lands here — clash-checked with the registration link ready.",
+  },
+  saved: {
+    title: "No saved opportunities yet",
+    body: "Tap Save on a poster card to keep it here with a deadline countdown and reminder.",
+  },
+  registered: {
+    title: "No registrations tracked yet",
+    body: "Mark a poster as Registered once you sign up — your copy chips fill the form in seconds.",
+  },
+  passed: {
+    title: "Nothing passed on",
+    body: "Posters you pass on are archived here so the same ones never clutter your inbox again.",
+  },
+};
 
 type Filter = Extract<TriageStatus, "inbox" | "saved" | "registered" | "passed">;
 
@@ -122,10 +143,27 @@ export function RadarFeed({
       )}
 
       {visible.length === 0 ? (
-        <p className="rounded-2xl bg-card p-6 text-center text-sm leading-relaxed text-muted-foreground">
-          Nothing in {filter}. Forward a poster on WhatsApp or upload one on
-          the demo page to populate your radar.
-        </p>
+        <div className="rounded-2xl border border-border-token bg-card p-6 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft">
+            <Radar className="h-6 w-6 text-primary" aria-hidden />
+          </span>
+          <p className="mt-3 text-sm font-bold text-foreground">
+            {EMPTY_STATE[filter].title}
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+            {EMPTY_STATE[filter].body}
+          </p>
+          {filter === "inbox" && (
+            <a
+              href={TELEGRAM_BOT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground transition-colors duration-fast hover:opacity-90"
+            >
+              <Send className="h-4 w-4" aria-hidden /> Forward a poster to the bot
+            </a>
+          )}
+        </div>
       ) : (
         visible.map((poster) => {
           const gcalUrl = buildGoogleCalendarUrl({
