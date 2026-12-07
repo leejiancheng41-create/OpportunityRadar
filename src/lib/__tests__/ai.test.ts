@@ -159,6 +159,50 @@ describe("extractPosterFromImageOrText", () => {
     ).rejects.toThrow(/invalid JSON/);
   });
 
+  it("retries and succeeds when Gemini returns a transient 503 (live regression)", async () => {
+    // Reproduced live 2026-12-07: gemini-3.5-flash-lite intermittently
+    // answers 503 "high demand" and the webhook fell back to the failure
+    // reply. Transient errors must be retried with backoff.
+    const overloaded = new Error(
+      JSON.stringify({ error: { code: 503, status: "UNAVAILABLE" } }),
+    );
+    mockGenerateContent
+      .mockRejectedValueOnce(overloaded)
+      .mockResolvedValueOnce(
+        geminiJsonResponse({
+          title: "Crew Gig",
+          category: "gig",
+          organizer: "EventX",
+          summary: "Paid event crew.",
+          event_start_iso: null,
+          event_end_iso: null,
+          registration_deadline_iso: null,
+          venue: null,
+          fee_or_pay: "RM100/day",
+          eligibility_notes: null,
+          extracted_url: null,
+        }),
+      );
+
+    const result = await extractPosterFromImageOrText({
+      caption: "crew gig",
+      nowIso: NOW,
+    });
+    expect(result.title).toBe("Crew Gig");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after max retries when Gemini stays overloaded", async () => {
+    const overloaded = new Error(
+      JSON.stringify({ error: { code: 503, status: "UNAVAILABLE" } }),
+    );
+    mockGenerateContent.mockRejectedValue(overloaded);
+
+    await expect(
+      extractPosterFromImageOrText({ caption: "x", nowIso: NOW }),
+    ).rejects.toThrow(/Gemini (overloaded|error|503|UNAVAILABLE)/i);
+  });
+
   it("throws when neither image nor caption is provided", async () => {
     await expect(
       extractPosterFromImageOrText({ nowIso: NOW }),
